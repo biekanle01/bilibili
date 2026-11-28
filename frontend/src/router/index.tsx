@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom'
 import RootLayout from '@/layouts/RootLayout'
 import FavoritesPage from '@/pages/FavoritesPage'
+import HistoryPage from '@/pages/HistoryPage'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
@@ -20,6 +21,7 @@ export const router = createBrowserRouter([
       { path: 'login', element: <LoginPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'favorites', element: <FavoritesPage /> },
+      { path: 'history', element: <HistoryPage /> },
       { path: 'upload', element: <UploadPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],

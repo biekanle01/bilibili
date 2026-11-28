@@ -70,6 +70,12 @@ export default function RootLayout() {
                   >
                     我的收藏
                   </Link>
+                  <Link
+                    to="/history"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    观看历史
+                  </Link>
                   <button
                     type="button"
                     className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
