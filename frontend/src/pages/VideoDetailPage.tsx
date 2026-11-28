@@ -9,6 +9,7 @@ import {
 } from '@/api/generated/video/video'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import CommentSection from '@/components/video/CommentSection'
+import VideoFavoriteButton from '@/components/video/VideoFavoriteButton'
 import VideoLikeButton from '@/components/video/VideoLikeButton'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -125,8 +126,9 @@ export default function VideoDetailPage() {
               <span>·</span>
               <span>{formatDateTime(data.createdAt ?? '')}</span>
             </div>
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap items-start gap-3">
               <VideoLikeButton videoId={numericId} />
+              <VideoFavoriteButton videoId={numericId} />
             </div>
           </div>
 

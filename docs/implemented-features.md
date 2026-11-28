@@ -22,6 +22,7 @@
 | F-05 | 工程基建 | 已完成 | 统一响应、全局异常、错误码、CORS、OpenAPI、Orval 生成、Flyway 迁移、单元测试 |
 | F-06 | 个人资料管理 | 已完成 | 资料页、头像裁剪上传（JPG/PNG/WebP、5MB、进度/重试）、昵称 2–16 唯一校验与防抖自动保存、响应式布局 |
 | F-07 | 视频点赞 | 已完成 | 登录后点赞/取消点赞（幂等）、点赞数展示、当前用户点赞状态查询、匿名只读状态、视频不存在拦截 |
+| F-08 | 视频收藏 | 已完成 | 登录后收藏/取消收藏（幂等、恢复原记录）、收藏数展示、匿名只读状态、我的收藏分页列表、Header 入口 |
 
 ---
 
@@ -145,6 +146,7 @@
 | `V5__create_video_comment_table.sql` | `video_comment` 表与列表索引 |
 | `V6__add_user_profile_fields.sql` | `nickname_normalized` 唯一索引、乐观锁 `version`、历史重名兜底 |
 | `V7__create_video_like_table.sql` | `video_like` 表、`(video_id, user_id)` 唯一索引、点赞数索引 |
+| `V8__create_video_favorite_table.sql` | `video_favorite` 表、`(user_id, video_id)` 唯一索引、收藏列表与收藏数索引 |
 
 数据表：
 
@@ -152,6 +154,7 @@
 - `app_user`：用户名、规范化用户名、BCrypt 哈希、昵称、头像、时间、逻辑删除。
 - `video_comment`：视频 ID、作者 ID、内容、创建时间、逻辑删除。
 - `video_like`：视频 ID、用户 ID、首次点赞时间；`(video_id, user_id)` 唯一，取消点赞置 `is_deleted = 1`。
+- `video_favorite`：用户 ID、视频 ID、收藏时间；`(user_id, video_id)` 唯一，取消收藏置 `is_deleted = 1`，再次收藏恢复原记录并刷新收藏时间。
 
 统一约定：
 
@@ -196,8 +199,8 @@
 | `JWT_ISSUER` | 默认 `bilibili-backend` |
 | `BCRYPT_STRENGTH` | 默认 `10`，范围 4–31 |
 | CORS | 允许 `http://localhost:5173`，`Authorization` 头已放行 |
-| 公开接口 | 登录、注册、视频 GET、播放量 POST、评论 GET、点赞状态 GET、OpenAPI |
-| 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE |
+| 公开接口 | 登录、注册、视频 GET、播放量 POST、评论 GET、点赞/收藏状态 GET、OpenAPI |
+| 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE、收藏 POST/DELETE、我的收藏 GET |
 | Token 存储 | `localStorage`，存在 XSS 窃取风险；已约束不使用 `dangerouslySetInnerHTML` |
 
 ---
@@ -207,7 +210,7 @@
 - 后端分层：`controller` / `service` / `mapper` / `entity` / `dto` / `vo` / `common` / `config` / `security`。
 - 前端：`pages` / `components` / `contexts` / `lib` / `api/generated`。
 - OpenAPI：`/v3/api-docs`、`/swagger-ui.html`，声明 `bearerAuth`。
-- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
+- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
 - Axios：统一实例，请求自动携带 Bearer Token，响应统一解包 `data`。
 
 ---
@@ -237,7 +240,7 @@ npm run api:generate
 
 说明：
 
-- Flyway 启动时自动执行 V1–V7。
+- Flyway 启动时自动执行 V1–V8。
 - 接口验证使用 `http/backend-api.http`（IDEA HTTP Client），包含视频、账号、评论请求。
 - 数据库可用 IDEA Database 面板 `bilibili@localhost` 查看。
 
@@ -248,12 +251,12 @@ npm run api:generate
 | 范围 | 命令 | 当前结果 |
 |---|---|---|
 | 后端单元测试 | `mvn test`（后端目录） | 全部通过 |
-| 前端单元测试 | `npm run test`（前端目录） | 61 个用例通过 |
+| 前端单元测试 | `npm run test`（前端目录） | 71 个用例通过 |
 | 前端构建 | `npm run build` | 通过 |
-| 浏览器联调 | 首页 → 详情 → 播放；注册/登录/刷新保持；评论发表/删除；资料页头像与昵称；详情页点赞/取消点赞 | 已通过 |
+| 浏览器联调 | 首页 → 详情 → 播放；注册/登录/刷新保持；评论发表/删除；资料页头像与昵称；详情页点赞/收藏；我的收藏页与 Header 入口 | 已通过 |
 
-后端测试覆盖：视频分页/详情/播放量、MinIO 上传/重试/存在性、注册/登录/JWT/过滤器、评论列表/发表/删除权限、资料昵称规则/唯一性/敏感词/乐观锁、头像格式/大小/存储失败/旧头像清理、点赞幂等/匿名状态/点赞数/视频不存在。
-前端测试覆盖：格式化函数、Token 存取、登录态状态机、401 判定（含点赞写接口）、回跳地址校验、表单校验、昵称规范化与状态机、上传校验与重试策略。
+后端测试覆盖：视频分页/详情/播放量、MinIO 上传/重试/存在性、注册/登录/JWT/过滤器、评论列表/发表/删除权限、资料昵称规则/唯一性/敏感词/乐观锁、头像格式/大小/存储失败/旧头像清理、点赞幂等/匿名状态/点赞数/视频不存在、收藏幂等/匿名状态/收藏数/视频不存在/收藏列表分页映射。
+前端测试覆盖：格式化函数、Token 存取、登录态状态机、401 判定（含点赞/收藏写接口）、回跳地址校验、表单校验、昵称规范化与状态机、上传校验与重试策略、收藏乐观更新与页码解析。
 
 ---
 
@@ -298,7 +301,30 @@ npm run api:generate
 - 前端详情页提供点赞按钮：未登录点击跳转登录并回跳当前详情页；成功后即时更新状态与数量。
 - 点赞写接口的 401 会清理本地登录态（GET 状态查询不清理）。
 
-## 14. 已知限制与后续可扩展
+## 14. 视频收藏（F-08）
+
+### 14.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/videos/{videoId}/favorite` | 无（可选 Bearer） | 返回 `{favorited, favoriteCount}`；未登录 `favorited` 恒为 `false` |
+| POST | `/api/videos/{videoId}/favorite` | Bearer JWT | 收藏，返回 `{favorited:true, favoriteCount}` |
+| DELETE | `/api/videos/{videoId}/favorite` | Bearer JWT | 取消收藏，返回 `{favorited:false, favoriteCount}` |
+| GET | `/api/users/me/favorites?page=1&size=12` | Bearer JWT | 我的收藏分页列表，只返回有效且未删除的视频 |
+
+### 14.2 规则
+
+- `video_favorite` 使用 `(user_id, video_id)` 唯一索引，一个用户对同一视频最多一条记录。
+- 收藏使用 `INSERT ... ON DUPLICATE KEY UPDATE is_deleted = 0, created_at = NOW()`，重复收藏幂等；取消后再次收藏恢复原记录并按最新收藏时间排序。
+- 取消收藏将 `is_deleted` 置 1，重复取消不报错。
+- `favoriteCount` 只统计 `is_deleted = 0` 的记录；写操作返回最新状态与数量。
+- 视频不存在或已删除：404 / `40401`；未登录收藏/取消：401 / `40101`。
+- 我的收藏使用 `video_favorite` 与 `video` 单次 JOIN 分页查询，按收藏时间倒序、收藏记录 ID 倒序，避免 N+1，并过滤已删除视频。
+- 前端详情页收藏按钮与点赞按钮并列展示，未登录点击跳转登录并回跳；使用乐观更新、失败回滚与防重复提交。
+- Header 用户菜单新增「我的收藏」入口；`/favorites` 未登录跳转登录并回跳，支持分页、骨架屏、空态、错误重试和取消收藏。
+- 收藏状态、收藏数量与我的收藏列表通过 TanStack Query 失效策略保持一致。
+
+## 15. 已知限制与后续可扩展
 
 已明确不做：
 
@@ -309,7 +335,7 @@ npm run api:generate
 - 资料页扩展字段（简介、性别、生日等）。
 - 登录失败次数限制与风控。
 - 评论楼中楼、@ 提及、评论点赞、图片/富文本、评论敏感词与审核。
-- 视频上传、转码、多清晰度、搜索、推荐、弹幕、收藏。
-- 点赞用户列表、点赞通知、点赞防刷与风控。
+- 视频上传、转码、多清晰度、搜索、推荐、弹幕。
+- 点赞/收藏用户列表、通知、防刷与风控、收藏夹分组。
 
-后续候选功能（未实现）：弹幕、收藏、搜索与分类、视频上传与转码。
+后续候选功能（未实现）：弹幕、搜索与分类、视频上传与转码、收藏夹分组。

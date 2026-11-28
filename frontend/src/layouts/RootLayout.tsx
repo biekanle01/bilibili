@@ -55,7 +55,13 @@ export default function RootLayout() {
                   </Link>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 </summary>
-                <div className="absolute top-full right-0 z-20 mt-2 w-28 border border-border bg-popover p-1">
+                <div className="absolute top-full right-0 z-20 mt-2 w-32 border border-border bg-popover p-1">
+                  <Link
+                    to="/favorites"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    我的收藏
+                  </Link>
                   <button
                     type="button"
                     className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted"

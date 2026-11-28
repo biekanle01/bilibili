@@ -98,4 +98,12 @@ describe('isProtectedAuthUrl', () => {
     expect(isProtectedAuthUrl('/videos/1/like')).toBe(false)
     expect(isProtectedAuthUrl('/videos/1/like', 'GET')).toBe(false)
   })
+
+  it('收藏写接口 401 触发清理，状态查询不触发', () => {
+    expect(isProtectedAuthUrl('/videos/1/favorite', 'POST')).toBe(true)
+    expect(isProtectedAuthUrl('/videos/1/favorite', 'DELETE')).toBe(true)
+    expect(isProtectedAuthUrl('/api/videos/1/favorite', 'POST')).toBe(true)
+    expect(isProtectedAuthUrl('/videos/1/favorite')).toBe(false)
+    expect(isProtectedAuthUrl('/videos/1/favorite', 'GET')).toBe(false)
+  })
 })

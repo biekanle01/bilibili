@@ -45,9 +45,18 @@ npm run api:generate # Orval from http://localhost:8080/v3/api-docs (backend mus
 
 - Java: 4-space indent, `PascalCase` classes, `camelCase` methods/fields, records for DTO/VO, constructor injection via `@RequiredArgsConstructor`. DB tables/columns are `snake_case`; API IDs are returned as strings.
 - TypeScript/React: 2-space indent, function components (`PascalCase` files), `camelCase` helpers, `@/` path alias, `cn()` for class names.
-- Do not modify applied Flyway migrations; add the next version (currently `V7`).
+- Do not modify applied Flyway migrations; add the next version (currently `V8`).
 - Do not hand-edit `frontend/src/api/generated/`; regenerate with Orval.
 - Use existing `ApiResponse` (`{code,message,data}`) and `ErrorCode`; `code = 0` means success.
+
+## Frontend UI (shadcn) — Mandatory
+
+- Before writing or changing frontend UI, load the project `shadcn` skill and check context with `npx shadcn@latest info --json` from `frontend/`.
+- Project: Vite + React 19 + Tailwind v4 (`src/index.css`), base `radix`, style `radix-nova`, icons `lucide-react`, alias `@`.
+- Add components with the CLI (`npx shadcn@latest add <name>`) into `src/components/ui`; never hand-roll UI that shadcn already provides. Installed: `alert`, `button`, `card`, `pagination`, `skeleton`.
+- Run `npx shadcn@latest docs <component>` before using or debugging a component.
+- Prefer composition and built-in variants over custom styles: semantic tokens (`bg-primary`, `text-muted-foreground`), `gap-*` instead of `space-y-*`, `size-*`, `truncate`, and `cn()`; no manual `dark:` color overrides or z-index on overlays.
+- Forms use `FieldGroup`/`Field`; overlays require a Title; use `Skeleton` for loading and `Alert` for callouts.
 
 ## Testing Guidelines
 
@@ -63,5 +72,5 @@ npm run api:generate # Orval from http://localhost:8080/v3/api-docs (backend mus
 ## Security & Configuration
 
 - `JWT_SECRET` is mandatory; sensible defaults exist for MySQL (`root/root`) and MinIO (`bilibili/bilibili123456`).
-- Public endpoints: auth, video GET, play POST, comment GET, like-status GET, OpenAPI. Everything else requires Bearer JWT.
+- Public endpoints: auth, video GET, play POST, comment GET, like/favorite-status GET, OpenAPI. Everything else requires Bearer JWT (including favorite writes and `/api/users/me/favorites`).
 - Never log passwords, tokens, or secrets; keep responses free of stack traces and DB errors.

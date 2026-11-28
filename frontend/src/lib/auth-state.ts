@@ -64,5 +64,8 @@ export function isProtectedAuthUrl(url: string | undefined, method?: string): bo
   if (/^\/videos\/[^/]+\/like$/.test(path)) {
     return true
   }
+  if (/^\/videos\/[^/]+\/favorite$/.test(path)) {
+    return true
+  }
   return /^\/videos\/[^/]+\/comments$/.test(path)
 }

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.VideoFavoriteMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.example.backend.entity.VideoFavorite">
+        <id column="id" property="id" />
+        <result column="user_id" property="userId" />
+        <result column="video_id" property="videoId" />
+        <result column="created_at" property="createdAt" />
+        <result column="is_deleted" property="isDeleted" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, user_id, video_id, created_at, is_deleted
+    </sql>
+
+    <insert id="upsertFavorite">
+        INSERT INTO video_favorite (user_id, video_id, created_at, is_deleted)
+        VALUES (#{userId}, #{videoId}, NOW(), 0)
+        ON DUPLICATE KEY UPDATE is_deleted = 0, created_at = NOW()
+    </insert>
+
+    <update id="softDeleteFavorite">
+        UPDATE video_favorite
+        SET is_deleted = 1
+        WHERE user_id = #{userId}
+          AND video_id = #{videoId}
+          AND is_deleted = 0
+    </update>
+
+    <select id="countByVideoId" resultType="long">
+        SELECT COUNT(*)
+        FROM video_favorite
+        WHERE video_id = #{videoId}
+          AND is_deleted = 0
+    </select>
+
+    <select id="countActive" resultType="long">
+        SELECT COUNT(*)
+        FROM video_favorite
+        WHERE user_id = #{userId}
+          AND video_id = #{videoId}
+          AND is_deleted = 0
+    </select>
+
+    <select id="selectFavoriteVideos" resultType="com.example.backend.entity.Video">
+        SELECT v.id,
+               v.title,
+               v.cover_url,
+               v.video_url,
+               v.duration_sec,
+               v.play_count,
+               v.up_name,
+               v.description,
+               v.created_at,
+               v.is_deleted
+        FROM video_favorite f
+                 INNER JOIN video v ON v.id = f.video_id AND v.is_deleted = 0
+        WHERE f.user_id = #{userId}
+          AND f.is_deleted = 0
+        ORDER BY f.created_at DESC, f.id DESC
+    </select>
+
+</mapper>
