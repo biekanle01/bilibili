@@ -61,4 +61,12 @@ describe('isProtectedAuthUrl', () => {
     expect(isProtectedAuthUrl(undefined)).toBe(false)
     expect(isProtectedAuthUrl('/users')).toBe(false)
   })
+
+  it('评论写接口 401 触发清理，读接口不触发', () => {
+    expect(isProtectedAuthUrl('/videos/1/comments', 'POST')).toBe(true)
+    expect(isProtectedAuthUrl('/videos/1/comments')).toBe(false)
+    expect(isProtectedAuthUrl('/videos/1/comments', 'GET')).toBe(false)
+    expect(isProtectedAuthUrl('/comments/5', 'DELETE')).toBe(true)
+    expect(isProtectedAuthUrl('/api/comments/5', 'DELETE')).toBe(true)
+  })
 })

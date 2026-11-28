@@ -71,3 +71,27 @@ Content-Type: application/json
   "username": "alice_01",
   "password": "wrong12345"
 }
+
+### 13. 评论列表（匿名可读）
+GET {{api}}/videos/1/comments?page=1&size=10
+
+### 14. 发表评论（需登录，先执行登录）
+POST {{api}}/videos/1/comments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "content": "这个视频拍得不错"
+}
+
+### 15. 删除评论（需登录，id 换成上一步返回的 id）
+DELETE {{api}}/comments/1
+Authorization: Bearer {{token}}
+
+### 16. 未登录发表评论（预期 401 / 40101）
+POST {{api}}/videos/1/comments
+Content-Type: application/json
+
+{
+  "content": "未登录不应成功"
+}

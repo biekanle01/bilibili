@@ -38,8 +38,12 @@ export const axiosInstance = axios.create({
  * 仅当 401 来自受保护接口且本地存在 Token 时才清理登录态。
  * 登录 / 注册与公开视频接口的 401 不得触发登出。
  */
-function clearAuthIfUnauthorized(status: number | undefined, url: string | undefined): void {
-  if (status !== 401 || !getToken() || !isProtectedAuthUrl(url)) {
+function clearAuthIfUnauthorized(
+  status: number | undefined,
+  url: string | undefined,
+  method: string | undefined,
+): void {
+  if (status !== 401 || !getToken() || !isProtectedAuthUrl(url, method)) {
     return
   }
   clearToken()
@@ -68,7 +72,7 @@ axiosInstance.interceptors.response.use(
     return response.data as never
   },
   (error: AxiosError<ApiPayload<unknown>>) => {
-    clearAuthIfUnauthorized(error.response?.status, error.config?.url)
+    clearAuthIfUnauthorized(error.response?.status, error.config?.url, error.config?.method)
     const payload = error.response?.data
     if (payload && typeof payload === 'object' && typeof payload.code === 'number') {
       return Promise.reject(

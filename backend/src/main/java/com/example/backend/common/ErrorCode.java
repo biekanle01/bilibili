@@ -10,6 +10,7 @@ public enum ErrorCode {
     SUCCESS(0, "ok", HttpStatus.OK),
     BAD_REQUEST(40001, "参数错误", HttpStatus.BAD_REQUEST),
     UNAUTHORIZED(40101, "未登录或登录已过期", HttpStatus.UNAUTHORIZED),
+    FORBIDDEN(40301, "无权操作", HttpStatus.FORBIDDEN),
     NOT_FOUND(40401, "资源不存在", HttpStatus.NOT_FOUND),
     CONFLICT(40901, "数据已存在", HttpStatus.CONFLICT),
     INTERNAL_ERROR(50000, "服务器异常", HttpStatus.INTERNAL_SERVER_ERROR);

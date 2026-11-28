@@ -36,13 +36,22 @@ export function authReducer(state: AuthState, action: AuthAction): AuthState {
   }
 }
 
-/** 只有命中这些前缀的 401 才允许清理登录态，公开接口与登录/注册不在其中。 */
+/** 只有命中这些规则的 401 才允许清理登录态，公开接口与登录/注册不在其中。 */
 export const PROTECTED_URL_PREFIXES = ['/users']
 
-export function isProtectedAuthUrl(url: string | undefined): boolean {
+export function isProtectedAuthUrl(url: string | undefined, method?: string): boolean {
   if (!url) {
     return false
   }
   const path = url.replace(/^https?:\/\/[^/]+/i, '').replace(/^\/api(?=\/)/, '')
-  return PROTECTED_URL_PREFIXES.some((prefix) => path.startsWith(`${prefix}/`))
+  if (PROTECTED_URL_PREFIXES.some((prefix) => path.startsWith(`${prefix}/`))) {
+    return true
+  }
+  if ((method ?? 'GET').toUpperCase() === 'GET') {
+    return false
+  }
+  if (path.startsWith('/comments/')) {
+    return true
+  }
+  return /^\/videos\/[^/]+\/comments$/.test(path)
 }

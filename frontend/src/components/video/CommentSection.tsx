@@ -1,0 +1,257 @@
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { AlertCircle, MessageSquare, RotateCcw, Trash2 } from 'lucide-react'
+import {
+  getListCommentsQueryKey,
+  useCreateComment,
+  useDeleteComment,
+  useListComments,
+} from '@/api/generated/comment/comment'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/contexts/AuthContext'
+import { ApiError } from '@/lib/axios'
+import { formatDateTime } from '@/lib/format'
+
+const PAGE_SIZE = 10
+const MAX_LENGTH = 500
+const DELETED_AUTHOR = '已注销用户'
+
+export default function CommentSection({ videoId }: { videoId: number }) {
+  const { status, user } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const queryClient = useQueryClient()
+  const [page, setPage] = useState(1)
+  const [content, setContent] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const { data, isPending, isError, error, refetch } = useListComments(videoId, {
+    page,
+    size: PAGE_SIZE,
+  })
+  const createComment = useCreateComment()
+  const deleteComment = useDeleteComment()
+
+  const comments = data?.list ?? []
+  const total = data?.total ?? 0
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+
+  const loginPath = `/login?redirect=${encodeURIComponent(location.pathname + location.search)}`
+
+  const invalidateCurrentPage = () => {
+    void queryClient.invalidateQueries({
+      queryKey: getListCommentsQueryKey(videoId, { page, size: PAGE_SIZE }),
+    })
+  }
+
+  const goToPage = (target: number) => {
+    setPage(Math.min(Math.max(target, 1), totalPages))
+  }
+
+  const handleSubmit = () => {
+    const value = content.trim()
+    if (!value) {
+      setFormError('评论内容不能为空')
+      return
+    }
+    if (value.length > MAX_LENGTH) {
+      setFormError('评论内容不能超过 500 个字符')
+      return
+    }
+    if (status === 'ANONYMOUS') {
+      navigate(loginPath)
+      return
+    }
+    if (status !== 'AUTHENTICATED') {
+      return
+    }
+    setFormError(null)
+    createComment.mutate(
+      { videoId, data: { content: value } },
+      {
+        onSuccess: () => {
+          setContent('')
+          setPage(1)
+          void queryClient.invalidateQueries({
+            queryKey: getListCommentsQueryKey(videoId, { page: 1, size: PAGE_SIZE }),
+          })
+        },
+        onError: (submitError) => {
+          if (submitError instanceof ApiError && submitError.code === 40101) {
+            setFormError('登录已过期，请重新登录后发表评论')
+            navigate(loginPath)
+            return
+          }
+          setFormError(
+            submitError instanceof ApiError ? submitError.message : '发表失败，请稍后重试',
+          )
+        },
+      },
+    )
+  }
+
+  const handleDelete = (commentId: string | undefined) => {
+    if (!commentId || !window.confirm('确定删除这条评论吗？')) {
+      return
+    }
+    setFormError(null)
+    deleteComment.mutate(
+      { commentId: Number(commentId) },
+      {
+        onSuccess: invalidateCurrentPage,
+        onError: (deleteError) => {
+          setFormError(
+            deleteError instanceof ApiError ? deleteError.message : '删除失败，请稍后重试',
+          )
+        },
+      },
+    )
+  }
+
+  return (
+    <section className="space-y-4">
+      <div className="flex items-end justify-between border-b border-border pb-2">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <MessageSquare className="h-4 w-4" />
+          评论
+        </h2>
+        <span className="text-xs text-muted-foreground">共 {total} 条</span>
+      </div>
+
+      {status === 'AUTHENTICATED' ? (
+        <div className="space-y-2">
+          <textarea
+            className="h-24 w-full resize-none border border-border bg-background p-3 text-sm outline-none focus:border-ring"
+            value={content}
+            maxLength={MAX_LENGTH}
+            placeholder="发一条友善的评论"
+            onChange={(event) => setContent(event.target.value)}
+          />
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-muted-foreground">
+              {content.length}/{MAX_LENGTH}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              disabled={createComment.isPending}
+              onClick={handleSubmit}
+            >
+              {createComment.isPending ? '发表中…' : '发表评论'}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {status === 'ANONYMOUS' ? (
+        <div className="flex items-center justify-between border border-border p-3">
+          <span className="text-sm text-muted-foreground">登录后可以发表评论</span>
+          <Button asChild size="sm" variant="outline">
+            <Link to={loginPath}>登录 / 注册</Link>
+          </Button>
+        </div>
+      ) : null}
+
+      {status === 'RESTORING' ? (
+        <div className="h-24 animate-pulse bg-muted" aria-hidden="true" />
+      ) : null}
+
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertTitle>操作失败</AlertTitle>
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {isPending ? (
+        <div className="space-y-3">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      ) : null}
+
+      {isError ? (
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertTitle>评论加载失败</AlertTitle>
+          <AlertDescription className="flex flex-col gap-3">
+            <span>{error instanceof ApiError ? error.message : '网络异常，请稍后重试'}</span>
+            <Button variant="outline" size="sm" className="w-fit" onClick={() => void refetch()}>
+              <RotateCcw /> 重试
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {!isPending && !isError && comments.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          还没有评论，来抢沙发吧
+        </p>
+      ) : null}
+
+      {!isPending && !isError && comments.length > 0 ? (
+        <ul className="divide-y divide-border border-y border-border">
+          {comments.map((comment, index) => {
+            const nickname = comment.nickname ?? DELETED_AUTHOR
+            const isOwn = user?.id === comment.userId
+            return (
+              <li key={comment.id ?? index} className="flex gap-3 py-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center bg-secondary text-sm font-semibold text-secondary-foreground">
+                  {nickname.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className="text-sm font-medium text-foreground">{nickname}</span>
+                    <span>{comment.createdAt ? formatDateTime(comment.createdAt) : ''}</span>
+                    {isOwn ? (
+                      <button
+                        type="button"
+                        className="ml-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive"
+                        onClick={() => handleDelete(comment.id)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        删除
+                      </button>
+                    ) : null}
+                  </div>
+                  <p className="text-sm leading-relaxed break-words whitespace-pre-line">
+                    {comment.content}
+                  </p>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+
+      {!isPending && !isError && totalPages > 1 ? (
+        <div className="flex items-center justify-center gap-3 text-sm">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => goToPage(page - 1)}
+          >
+            上一页
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            {page} / {totalPages}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= totalPages}
+            onClick={() => goToPage(page + 1)}
+          >
+            下一页
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  )
+}

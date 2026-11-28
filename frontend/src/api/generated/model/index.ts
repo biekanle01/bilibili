@@ -7,13 +7,20 @@
  */
 
 export * from './apiResponseAuthTokenVO';
+export * from './apiResponseCommentVO';
+export * from './apiResponsePageResultCommentVO';
 export * from './apiResponsePageResultVideoListItemVO';
 export * from './apiResponsePlayCountVO';
 export * from './apiResponseUserVO';
 export * from './apiResponseVideoDetailVO';
+export * from './apiResponseVoid';
 export * from './authTokenVO';
+export * from './commentVO';
+export * from './createCommentRequest';
+export * from './listCommentsParams';
 export * from './listVideosParams';
 export * from './loginRequest';
+export * from './pageResultCommentVO';
 export * from './pageResultVideoListItemVO';
 export * from './playCountVO';
 export * from './registerRequest';

@@ -8,6 +8,7 @@ import {
   useIncrementVideoPlayCount,
 } from '@/api/generated/video/video'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import CommentSection from '@/components/video/CommentSection'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/axios'
@@ -141,6 +142,10 @@ export default function VideoDetailPage() {
             <p>发布时间：{formatDateTime(data.createdAt ?? '')}</p>
           </div>
         </aside>
+      </div>
+
+      <div className="border-t border-border pt-6">
+        <CommentSection videoId={numericId} />
       </div>
     </div>
   )

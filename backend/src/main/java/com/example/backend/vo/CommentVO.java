@@ -1,0 +1,15 @@
+package com.example.backend.vo;
+
+import java.time.LocalDateTime;
+
+/**
+ * 评论展示信息，不包含逻辑删除标记等内部字段。
+ */
+public record CommentVO(
+        String id,
+        String videoId,
+        String userId,
+        String nickname,
+        String content,
+        LocalDateTime createdAt) {
+}
