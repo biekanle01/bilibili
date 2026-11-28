@@ -1,0 +1,67 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+
+Bilibili MVP is a split frontend/backend monorepo.
+
+- `backend/` — Spring Boot 4.2 service (Java 17, MyBatis-Plus, MySQL 8, Flyway, Security/JWT, MinIO).
+  - `src/main/java/com/example/backend/` layered as `controller/`, `service/` + `service/impl/`, `mapper/`, `entity/`, `dto/`, `vo/`, `common/`, `config/`, `security/`, `storage/`.
+  - `src/main/resources/db/migration/` — Flyway `V{n}__{description}.sql`; `mapper/` — MyBatis XML.
+  - `src/test/java/...` mirrors the main package layout.
+- `frontend/` — React 19 + Vite 8 + TypeScript + TanStack Query + Orval.
+  - `src/pages/`, `src/components/`, `src/contexts/`, `src/lib/`, `src/api/generated/` (generated, never edit).
+- `docs/implemented-features.md` — the single source of truth for shipped features. Update it with every new feature.
+- `assets/`, `docker-compose.yml` — local media seed and MySQL/MinIO containers.
+
+## Build, Test, and Development Commands
+
+Backend (from `backend/`):
+
+```powershell
+mvn spring-boot:run   # start on :8080, runs Flyway migrations
+mvn test              # unit tests (Mockito/standalone MockMvc)
+mvn -DskipTests compile
+```
+
+Frontend (from `frontend/`):
+
+```powershell
+npm install
+npm run dev          # Vite dev server on :5173
+npm run test         # Vitest
+npm run build        # tsc -b && vite build
+npm run lint         # oxlint
+npm run api:generate # Orval from http://localhost:8080/v3/api-docs (backend must be running)
+```
+
+## Code Generation (Mandatory)
+
+- New/extended tables: create the Flyway migration first, then run `generator/CodeGenerator.java` to generate Entity, Mapper, Mapper XML, Service, and ServiceImpl. Never hand-write these boilerplate files.
+- Generator is configured for the Velocity engine; run from `backend/` with `DB_PASSWORD`, optional `CODE_INCLUDE_TABLES` (e.g. `video_like`) and `CODE_LOGIC_DELETE_COLUMN`.
+- Controllers, DTO/VO, validation, business service methods, custom SQL, auth, transactions, and tests remain handwritten.
+- Never overwrite existing business code; the generator skips existing files and generated Controllers are disabled.
+
+## Coding Style & Naming Conventions
+
+- Java: 4-space indent, `PascalCase` classes, `camelCase` methods/fields, records for DTO/VO, constructor injection via `@RequiredArgsConstructor`. DB tables/columns are `snake_case`; API IDs are returned as strings.
+- TypeScript/React: 2-space indent, function components (`PascalCase` files), `camelCase` helpers, `@/` path alias, `cn()` for class names.
+- Do not modify applied Flyway migrations; add the next version (currently `V7`).
+- Do not hand-edit `frontend/src/api/generated/`; regenerate with Orval.
+- Use existing `ApiResponse` (`{code,message,data}`) and `ErrorCode`; `code = 0` means success.
+
+## Testing Guidelines
+
+- Backend: JUnit 5 + Mockito, `*Test.java`; controller tests use `MockMvcBuilders.standaloneSetup` and mock services. Cover idempotency, 401/403/404 paths.
+- Frontend: Vitest, `*.test.ts` co-located in `src/lib/`; test pure logic/state, not rendered markup.
+- Run both suites before committing.
+
+## Commit & Pull Request Guidelines
+
+- Commit messages use Conventional Commits in Chinese, e.g. `feat: 实现个人资料管理功能`, `docs: ...`, `chore: ...`.
+- PRs should describe scope, affected modules, verification commands/results, and any migration or config changes. Link related issues; include screenshots for UI changes.
+
+## Security & Configuration
+
+- `JWT_SECRET` is mandatory; sensible defaults exist for MySQL (`root/root`) and MinIO (`bilibili/bilibili123456`).
+- Public endpoints: auth, video GET, play POST, comment GET, like-status GET, OpenAPI. Everything else requires Bearer JWT.
+- Never log passwords, tokens, or secrets; keep responses free of stack traces and DB errors.

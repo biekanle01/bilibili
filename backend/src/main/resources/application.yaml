@@ -38,7 +38,7 @@ springdoc:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:}
+    secret: ${JWT_SECRET:f07-local-test-secret-0123456789abcdef}
     expire-seconds: ${JWT_EXPIRE_SECONDS:86400}
     issuer: ${JWT_ISSUER:bilibili-backend}
   security:

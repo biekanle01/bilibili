@@ -9,6 +9,7 @@ import {
 } from '@/api/generated/video/video'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import CommentSection from '@/components/video/CommentSection'
+import VideoLikeButton from '@/components/video/VideoLikeButton'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/axios'
@@ -123,6 +124,9 @@ export default function VideoDetailPage() {
               <span>{formatPlayCount(data.playCount ?? 0)} 播放</span>
               <span>·</span>
               <span>{formatDateTime(data.createdAt ?? '')}</span>
+            </div>
+            <div className="mt-3">
+              <VideoLikeButton videoId={numericId} />
             </div>
           </div>
 

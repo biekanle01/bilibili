@@ -90,4 +90,12 @@ describe('isProtectedAuthUrl', () => {
     expect(isProtectedAuthUrl('/comments/5', 'DELETE')).toBe(true)
     expect(isProtectedAuthUrl('/api/comments/5', 'DELETE')).toBe(true)
   })
+
+  it('点赞写接口 401 触发清理，状态查询不触发', () => {
+    expect(isProtectedAuthUrl('/videos/1/like', 'POST')).toBe(true)
+    expect(isProtectedAuthUrl('/videos/1/like', 'DELETE')).toBe(true)
+    expect(isProtectedAuthUrl('/api/videos/1/like', 'POST')).toBe(true)
+    expect(isProtectedAuthUrl('/videos/1/like')).toBe(false)
+    expect(isProtectedAuthUrl('/videos/1/like', 'GET')).toBe(false)
+  })
 })

@@ -21,6 +21,7 @@
 | F-04 | 视频评论 | 已完成 | 评论分页列表、登录后发表、作者删除、未登录登录回跳 |
 | F-05 | 工程基建 | 已完成 | 统一响应、全局异常、错误码、CORS、OpenAPI、Orval 生成、Flyway 迁移、单元测试 |
 | F-06 | 个人资料管理 | 已完成 | 资料页、头像裁剪上传（JPG/PNG/WebP、5MB、进度/重试）、昵称 2–16 唯一校验与防抖自动保存、响应式布局 |
+| F-07 | 视频点赞 | 已完成 | 登录后点赞/取消点赞（幂等）、点赞数展示、当前用户点赞状态查询、匿名只读状态、视频不存在拦截 |
 
 ---
 
@@ -143,12 +144,14 @@
 | `V4__create_user_table.sql` | `app_user` 表、`username_normalized` 唯一索引 |
 | `V5__create_video_comment_table.sql` | `video_comment` 表与列表索引 |
 | `V6__add_user_profile_fields.sql` | `nickname_normalized` 唯一索引、乐观锁 `version`、历史重名兜底 |
+| `V7__create_video_like_table.sql` | `video_like` 表、`(video_id, user_id)` 唯一索引、点赞数索引 |
 
 数据表：
 
 - `video`：视频内容、播放量、逻辑删除。
 - `app_user`：用户名、规范化用户名、BCrypt 哈希、昵称、头像、时间、逻辑删除。
 - `video_comment`：视频 ID、作者 ID、内容、创建时间、逻辑删除。
+- `video_like`：视频 ID、用户 ID、首次点赞时间；`(video_id, user_id)` 唯一，取消点赞置 `is_deleted = 1`。
 
 统一约定：
 
@@ -193,8 +196,8 @@
 | `JWT_ISSUER` | 默认 `bilibili-backend` |
 | `BCRYPT_STRENGTH` | 默认 `10`，范围 4–31 |
 | CORS | 允许 `http://localhost:5173`，`Authorization` 头已放行 |
-| 公开接口 | 登录、注册、视频 GET、播放量 POST、评论 GET、OpenAPI |
-| 受保护接口 | 当前用户、评论 POST/DELETE |
+| 公开接口 | 登录、注册、视频 GET、播放量 POST、评论 GET、点赞状态 GET、OpenAPI |
+| 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE |
 | Token 存储 | `localStorage`，存在 XSS 窃取风险；已约束不使用 `dangerouslySetInnerHTML` |
 
 ---
@@ -204,7 +207,7 @@
 - 后端分层：`controller` / `service` / `mapper` / `entity` / `dto` / `vo` / `common` / `config` / `security`。
 - 前端：`pages` / `components` / `contexts` / `lib` / `api/generated`。
 - OpenAPI：`/v3/api-docs`、`/swagger-ui.html`，声明 `bearerAuth`。
-- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
+- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
 - Axios：统一实例，请求自动携带 Bearer Token，响应统一解包 `data`。
 
 ---
@@ -234,7 +237,7 @@ npm run api:generate
 
 说明：
 
-- Flyway 启动时自动执行 V1–V5。
+- Flyway 启动时自动执行 V1–V7。
 - 接口验证使用 `http/backend-api.http`（IDEA HTTP Client），包含视频、账号、评论请求。
 - 数据库可用 IDEA Database 面板 `bilibili@localhost` 查看。
 
@@ -245,12 +248,12 @@ npm run api:generate
 | 范围 | 命令 | 当前结果 |
 |---|---|---|
 | 后端单元测试 | `mvn test`（后端目录） | 全部通过 |
-| 前端单元测试 | `npm run test`（前端目录） | 60 个用例通过 |
+| 前端单元测试 | `npm run test`（前端目录） | 61 个用例通过 |
 | 前端构建 | `npm run build` | 通过 |
-| 浏览器联调 | 首页 → 详情 → 播放；注册/登录/刷新保持；评论发表/删除；资料页头像与昵称 | 已通过 |
+| 浏览器联调 | 首页 → 详情 → 播放；注册/登录/刷新保持；评论发表/删除；资料页头像与昵称；详情页点赞/取消点赞 | 已通过 |
 
-后端测试覆盖：视频分页/详情/播放量、MinIO 上传/重试/存在性、注册/登录/JWT/过滤器、评论列表/发表/删除权限、资料昵称规则/唯一性/敏感词/乐观锁、头像格式/大小/存储失败/旧头像清理。
-前端测试覆盖：格式化函数、Token 存取、登录态状态机、401 判定、回跳地址校验、表单校验、昵称规范化与状态机、上传校验与重试策略。
+后端测试覆盖：视频分页/详情/播放量、MinIO 上传/重试/存在性、注册/登录/JWT/过滤器、评论列表/发表/删除权限、资料昵称规则/唯一性/敏感词/乐观锁、头像格式/大小/存储失败/旧头像清理、点赞幂等/匿名状态/点赞数/视频不存在。
+前端测试覆盖：格式化函数、Token 存取、登录态状态机、401 判定（含点赞写接口）、回跳地址校验、表单校验、昵称规范化与状态机、上传校验与重试策略。
 
 ---
 
@@ -275,7 +278,27 @@ npm run api:generate
 - 头像裁剪：1:1/4:3/3:4、拖拽缩放、Canvas 导出 WebP/JPEG（≤1024px）、上传进度、自动重试 2 次与手动重试。
 - 昵称：400ms 防抖可用性检测、800ms 防抖自动保存、单飞 + trailing、40903 自动刷新。
 
-## 13. 已知限制与后续可扩展
+## 13. 视频点赞（F-07）
+
+### 13.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/videos/{videoId}/like` | 无（可选 Bearer） | 返回 `{liked, likeCount}`；未登录 `liked` 恒为 `false` |
+| POST | `/api/videos/{videoId}/like` | Bearer JWT | 点赞，返回 `{liked:true, likeCount}` |
+| DELETE | `/api/videos/{videoId}/like` | Bearer JWT | 取消点赞，返回 `{liked:false, likeCount}` |
+
+### 13.2 规则
+
+- `video_like` 使用 `(video_id, user_id)` 唯一索引，一个用户对同一视频最多一条记录。
+- 点赞使用 `INSERT ... ON DUPLICATE KEY UPDATE is_deleted = 0`，重复点赞幂等且不新增记录。
+- 取消点赞将 `is_deleted` 置 1，重复取消不报错；再次点赞恢复同一记录。
+- `likeCount` 只统计 `is_deleted = 0` 的记录；每次写操作后返回最新计数。
+- 视频不存在或已删除：404 / `40401`；未登录点赞/取消：401 / `40101`。
+- 前端详情页提供点赞按钮：未登录点击跳转登录并回跳当前详情页；成功后即时更新状态与数量。
+- 点赞写接口的 401 会清理本地登录态（GET 状态查询不清理）。
+
+## 14. 已知限制与后续可扩展
 
 已明确不做：
 
@@ -286,6 +309,7 @@ npm run api:generate
 - 资料页扩展字段（简介、性别、生日等）。
 - 登录失败次数限制与风控。
 - 评论楼中楼、@ 提及、评论点赞、图片/富文本、评论敏感词与审核。
-- 视频上传、转码、多清晰度、搜索、推荐、弹幕、点赞、收藏。
+- 视频上传、转码、多清晰度、搜索、推荐、弹幕、收藏。
+- 点赞用户列表、点赞通知、点赞防刷与风控。
 
-后续候选功能（未实现）：弹幕、点赞/收藏、搜索与分类、视频上传与转码。
+后续候选功能（未实现）：弹幕、收藏、搜索与分类、视频上传与转码。

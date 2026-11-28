@@ -9,6 +9,7 @@
 export * from './apiResponseAuthTokenVO';
 export * from './apiResponseAvatarUploadVO';
 export * from './apiResponseCommentVO';
+export * from './apiResponseLikeStatusVO';
 export * from './apiResponseNicknameAvailabilityVO';
 export * from './apiResponsePageResultCommentVO';
 export * from './apiResponsePageResultVideoListItemVO';
@@ -22,6 +23,7 @@ export * from './avatarUploadVO';
 export * from './checkNicknameAvailabilityParams';
 export * from './commentVO';
 export * from './createCommentRequest';
+export * from './likeStatusVO';
 export * from './listCommentsParams';
 export * from './listVideosParams';
 export * from './loginRequest';
