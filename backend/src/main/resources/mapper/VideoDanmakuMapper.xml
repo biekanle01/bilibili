@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.VideoDanmakuMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.example.backend.entity.VideoDanmaku">
+        <id column="id" property="id" />
+        <result column="video_id" property="videoId" />
+        <result column="user_id" property="userId" />
+        <result column="content" property="content" />
+        <result column="time_offset_ms" property="timeOffsetMs" />
+        <result column="type" property="type" />
+        <result column="color" property="color" />
+        <result column="font_size" property="fontSize" />
+        <result column="status" property="status" />
+        <result column="created_at" property="createdAt" />
+        <result column="is_deleted" property="isDeleted" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, video_id, user_id, content, time_offset_ms, type, color, font_size, status, created_at, is_deleted
+    </sql>
+
+    <select id="selectByTimeRange" resultMap="BaseResultMap">
+        SELECT id,
+               video_id,
+               user_id,
+               content,
+               time_offset_ms,
+               type,
+               color,
+               font_size,
+               status,
+               created_at,
+               is_deleted
+        FROM video_danmaku
+        WHERE video_id = #{videoId}
+          AND status = 'NORMAL'
+          AND is_deleted = 0
+          AND time_offset_ms &gt;= #{fromMs}
+          AND time_offset_ms &lt; #{toMs}
+        ORDER BY time_offset_ms ASC, id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectLatestCreatedAt" resultType="java.time.LocalDateTime">
+        SELECT created_at
+        FROM video_danmaku
+        WHERE user_id = #{userId}
+          AND is_deleted = 0
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+    </select>
+
+    <select id="countByUserSince" resultType="long">
+        SELECT COUNT(*)
+        FROM video_danmaku
+        WHERE user_id = #{userId}
+          AND is_deleted = 0
+          AND created_at &gt;= #{since}
+    </select>
+
+    <select id="countDuplicate" resultType="long">
+        SELECT COUNT(*)
+        FROM video_danmaku
+        WHERE user_id = #{userId}
+          AND video_id = #{videoId}
+          AND content = #{content}
+          AND is_deleted = 0
+          AND created_at &gt;= #{since}
+    </select>
+
+</mapper>

@@ -1,6 +1,7 @@
 export * from './auth/auth';
 export * from './category/category';
 export * from './comment/comment';
+export * from './danmaku/danmaku';
 export * from './favorite/favorite';
 export * from './like/like';
 export * from './profile/profile';

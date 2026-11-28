@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, ArrowLeft, RotateCcw, UserRound } from 'lucide-react'
@@ -10,9 +10,14 @@ import {
 } from '@/api/generated/video/video'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import CommentSection from '@/components/video/CommentSection'
+import DanmakuComposer from '@/components/video/DanmakuComposer'
+import DanmakuControls from '@/components/video/DanmakuControls'
+import DanmakuLayer from '@/components/video/DanmakuLayer'
 import VideoFavoriteButton from '@/components/video/VideoFavoriteButton'
 import VideoLikeButton from '@/components/video/VideoLikeButton'
 import VideoPlayer from '@/components/video/VideoPlayer'
+import { DanmakuSettingsProvider } from '@/contexts/DanmakuSettingsContext'
+import { useDanmakuData } from '@/hooks/useDanmakuData'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/axios'
@@ -64,6 +69,8 @@ export default function VideoDetailPage() {
 
   const increment = useIncrementVideoPlayCount()
   const playGuardRef = useRef(createOnceGuard())
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null)
+  const danmaku = useDanmakuData(numericId, videoElement)
 
   // 切换到另一个视频时重置播放量上报守卫，保证新视频仍能统计一次。
   useEffect(() => {
@@ -231,63 +238,81 @@ export default function VideoDetailPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
-        <ArrowLeft /> 返回首页
-      </Button>
+    <DanmakuSettingsProvider>
+      <div className="space-y-4">
+        <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
+          <ArrowLeft /> 返回首页
+        </Button>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="space-y-4">
-          <VideoPlayer
-            key={numericId}
-            videoId={numericId}
-            videoUrl={data.videoUrl}
-            posterUrl={data.coverUrl}
-            durationSec={data.durationSec}
-            title={data.title}
-            processingStatus={serverProcessingStatus}
-            onFirstPlay={handlePlay}
-          />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="space-y-4">
+            <VideoPlayer
+              key={numericId}
+              videoId={numericId}
+              videoUrl={data.videoUrl}
+              posterUrl={data.coverUrl}
+              durationSec={data.durationSec}
+              title={data.title}
+              processingStatus={serverProcessingStatus}
+              onFirstPlay={handlePlay}
+              onVideoReady={setVideoElement}
+              controlSlot={
+                <DanmakuControls
+                  comments={danmaku.comments}
+                  onDelete={danmaku.deleteDanmaku}
+                />
+              }
+            >
+              <DanmakuLayer video={videoElement} comments={danmaku.comments} />
+            </VideoPlayer>
 
-          <div>
-            <h1 className="text-xl leading-snug font-semibold">{data.title ?? '未命名视频'}</h1>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <UserRound className="h-3.5 w-3.5" />
-                {data.upName ?? '未知 UP 主'}
-              </span>
-              <span>·</span>
-              <span>{formatPlayCount(data.playCount ?? 0)} 播放</span>
-              <span>·</span>
-              <span>{formatDateTime(data.createdAt ?? '')}</span>
+            <DanmakuComposer
+              video={videoElement}
+              currentTimeSec={danmaku.currentTimeSec}
+              isSending={danmaku.isSending}
+              sendDanmaku={danmaku.sendDanmaku}
+            />
+
+            <div>
+              <h1 className="text-xl leading-snug font-semibold">{data.title ?? '未命名视频'}</h1>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  <UserRound className="h-3.5 w-3.5" />
+                  {data.upName ?? '未知 UP 主'}
+                </span>
+                <span>·</span>
+                <span>{formatPlayCount(data.playCount ?? 0)} 播放</span>
+                <span>·</span>
+                <span>{formatDateTime(data.createdAt ?? '')}</span>
+              </div>
+              <div className="mt-3 flex flex-wrap items-start gap-3">
+                <VideoLikeButton videoId={numericId} />
+                <VideoFavoriteButton videoId={numericId} />
+              </div>
             </div>
-            <div className="mt-3 flex flex-wrap items-start gap-3">
-              <VideoLikeButton videoId={numericId} />
-              <VideoFavoriteButton videoId={numericId} />
-            </div>
+
+            <details open className="border-t border-border pt-3">
+              <summary className="cursor-pointer text-sm font-medium">简介</summary>
+              <p className="mt-2 max-h-40 overflow-y-auto text-sm leading-relaxed whitespace-pre-line text-muted-foreground">
+                {data.description?.trim() ? data.description : '暂无简介'}
+              </p>
+            </details>
           </div>
 
-          <details open className="border-t border-border pt-3">
-            <summary className="cursor-pointer text-sm font-medium">简介</summary>
-            <p className="mt-2 max-h-40 overflow-y-auto text-sm leading-relaxed whitespace-pre-line text-muted-foreground">
-              {data.description?.trim() ? data.description : '暂无简介'}
-            </p>
-          </details>
+          <aside className="h-fit border border-border p-4">
+            <p className="text-xs text-muted-foreground">播放量</p>
+            <p className="mt-1 text-2xl font-semibold">{formatPlayCount(data.playCount ?? 0)}</p>
+            <div className="mt-4 space-y-1 border-t border-border pt-4 text-xs text-muted-foreground">
+              <p>视频时长：{formatDuration(data.durationSec ?? 0)}</p>
+              <p>发布时间：{formatDateTime(data.createdAt ?? '')}</p>
+            </div>
+          </aside>
         </div>
 
-        <aside className="h-fit border border-border p-4">
-          <p className="text-xs text-muted-foreground">播放量</p>
-          <p className="mt-1 text-2xl font-semibold">{formatPlayCount(data.playCount ?? 0)}</p>
-          <div className="mt-4 space-y-1 border-t border-border pt-4 text-xs text-muted-foreground">
-            <p>视频时长：{formatDuration(data.durationSec ?? 0)}</p>
-            <p>发布时间：{formatDateTime(data.createdAt ?? '')}</p>
-          </div>
-        </aside>
+        <div className="border-t border-border pt-6">
+          <CommentSection videoId={numericId} />
+        </div>
       </div>
-
-      <div className="border-t border-border pt-6">
-        <CommentSection videoId={numericId} />
-      </div>
-    </div>
+    </DanmakuSettingsProvider>
   )
 }
