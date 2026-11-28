@@ -1,6 +1,7 @@
 # 下一轮开发计划：F-13 弹幕系统（MVP）
 
-> 状态：规划中，未实现。
+> 执行状态：MVP 已实现于 `feature/F-13-danmaku`，待合并；完整人工验收见 `docs/implemented-features.md` 第 19 节。
+> 状态：规划文档（已执行）。
 > 依据：`docs/roadmap.md`、`docs/prd/F-13-danmaku.md`、F-12 分支实际代码。
 > 本轮不执行任何代码、迁移或接口变更。
 
