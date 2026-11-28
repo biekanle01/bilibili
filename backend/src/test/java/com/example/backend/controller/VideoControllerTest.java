@@ -99,7 +99,7 @@ class VideoControllerTest {
 
     @Test
     void getVideo_shouldReturnDetail() throws Exception {
-        VideoDetailVO detail = new VideoDetailVO("1", "测试视频", "https://example.com/cover/1.jpg",
+        VideoDetailVO detail = new VideoDetailVO("1", "2", "测试视频", "https://example.com/cover/1.jpg",
                 "https://example.com/video/1.mp4", 183, 12345L, "测试 UP 主", "测试简介",
                 LocalDateTime.of(2026, 11, 20, 21, 30));
         when(videoService.getVideoDetail(1L)).thenReturn(detail);

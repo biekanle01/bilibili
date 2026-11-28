@@ -56,6 +56,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/videos/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/video-categories").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/users/*/space", "/api/users/*/videos").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/videos/*/play").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error")
                         .permitAll()

@@ -24,4 +24,14 @@ public class UploadProperties {
      * 上传任务有效期（秒）。
      */
     private int taskExpireSeconds = 3600;
+
+    /**
+     * 过期上传任务自动清理间隔（毫秒），默认 1 小时。
+     */
+    private long cleanupIntervalMs = 3_600_000L;
+
+    /**
+     * 应用启动后首次清理延迟（毫秒），默认 1 分钟。
+     */
+    private long cleanupInitialDelayMs = 60_000L;
 }

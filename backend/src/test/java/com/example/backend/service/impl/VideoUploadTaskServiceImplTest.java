@@ -142,6 +142,7 @@ class VideoUploadTaskServiceImplTest {
         ArgumentCaptor<Video> videoCaptor = ArgumentCaptor.forClass(Video.class);
         verify(videoMapper).insert(videoCaptor.capture());
         Video video = videoCaptor.getValue();
+        assertThat(video.getUserId()).isEqualTo(USER_ID);
         assertThat(video.getTitle()).isEqualTo("我的视频");
         assertThat(video.getDescription()).isEqualTo("简介");
         assertThat(video.getCategoryId()).isEqualTo(3L);

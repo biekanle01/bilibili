@@ -72,5 +72,5 @@ npm run api:generate # Orval from http://localhost:8080/v3/api-docs (backend mus
 ## Security & Configuration
 
 - sensible defaults exist for MySQL (`root/root`) and MinIO (`bilibili/bilibili123456`).
-- Public endpoints: auth, video GET (search/filter), category GET, play POST, comment GET, like/favorite-status GET, OpenAPI. Everything else requires Bearer JWT (favorite writes, `/api/users/me/favorites`, and all video upload endpoints).
+- Public endpoints: auth, video GET (search/filter), category GET, play POST, comment GET, like/favorite-status GET, user space/videos GET, OpenAPI. Everything else requires Bearer JWT (favorite writes, `/api/users/me/favorites`, follow writes, `/api/users/me/following`, `/api/users/me/followers`, and all video upload endpoints).
 - Never log passwords, tokens, or secrets; keep responses free of stack traces and DB errors.

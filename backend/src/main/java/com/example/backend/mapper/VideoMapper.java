@@ -69,4 +69,14 @@ public interface VideoMapper extends BaseMapper<Video> {
      * 处理失败：记录原因并进入 FAILED。
      */
     int markProcessingFailed(@Param("id") long id, @Param("error") String error);
+
+    /**
+     * 统计用户已发布的公开视频数。
+     */
+    long countPublishedByUserId(@Param("userId") long userId);
+
+    /**
+     * 分页查询用户已发布的公开视频，按发布时间倒序。
+     */
+    Page<Video> selectPublishedByUserId(Page<Video> page, @Param("userId") long userId);
 }

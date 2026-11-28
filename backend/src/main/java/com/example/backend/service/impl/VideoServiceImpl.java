@@ -116,6 +116,7 @@ public class VideoServiceImpl implements VideoService {
     private VideoDetailVO toDetail(Video video) {
         return new VideoDetailVO(
                 String.valueOf(video.getId()),
+                video.getUserId() == null ? null : String.valueOf(video.getUserId()),
                 video.getTitle(),
                 video.getCoverUrl(),
                 video.getVideoUrl(),

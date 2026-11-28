@@ -153,6 +153,7 @@ public class VideoUploadTaskServiceImpl extends ServiceImpl<VideoUploadTaskMappe
         }
 
         Video video = new Video();
+        video.setUserId(userId);
         video.setTitle(title);
         video.setCoverUrl("https://picsum.photos/seed/" + task.getUploadId() + "/640/360");
         video.setVideoUrl(object.publicUrl());

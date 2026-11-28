@@ -105,4 +105,32 @@
           AND processing_status = 'PROCESSING'
     </update>
 
+    <select id="countPublishedByUserId" resultType="long">
+        SELECT COUNT(*)
+        FROM video
+        WHERE user_id = #{userId}
+          AND is_deleted = 0
+          AND processing_status = 'COMPLETED'
+    </select>
+
+    <select id="selectPublishedByUserId" resultType="com.example.backend.entity.Video">
+        SELECT id,
+               user_id,
+               title,
+               cover_url,
+               video_url,
+               duration_sec,
+               play_count,
+               up_name,
+               category_id,
+               description,
+               created_at,
+               is_deleted
+        FROM video
+        WHERE user_id = #{userId}
+          AND is_deleted = 0
+          AND processing_status = 'COMPLETED'
+        ORDER BY created_at DESC, id DESC
+    </select>
+
 </mapper>

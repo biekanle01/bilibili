@@ -8,6 +8,7 @@
 
 export interface VideoDetailVO {
   id?: string;
+  userId?: string;
   title?: string;
   coverUrl?: string;
   videoUrl?: string;
