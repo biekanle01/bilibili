@@ -428,10 +428,11 @@ npm run api:generate
 - 播放量上报仍在首次 `play` 事件后调用一次，使用一次性守卫，避免重复播放和播放器重构导致重复统计。
 - 评论、点赞、收藏、搜索、上传等现有功能不受播放器替换影响；未完成处理视频沿用 F-11 的不可见规则。
 - 浏览器实测：桌面端播放/暂停、倍速切换、刷新后进度恢复、方向键快进；移动端 390px 宽度无横向溢出、控制栏完整、点击播放正常。
-- 本 Worktree 默认前端端口 `5174`、代理目标 `http://localhost:8081`，可通过 `VITE_DEV_PORT`、`VITE_API_TARGET` 覆盖；后端以 `SERVER_PORT=8081` 启动。
+- 前端默认端口由 `VITE_DEV_PORT` / `VITE_API_TARGET` 配置，当前开发配置为 `5174`，代理目标 `http://localhost:8081`。
+
 ## 18. 视频转码与处理（F-11）
 
-### 17.1 流程
+### 18.1 流程
 
 1. F-10 确认发布创建视频记录，状态为 `PENDING`，保存原始对象 Key。
 2. 后台调度器原子领取任务（`PENDING`/可重试 `FAILED` → `PROCESSING`，尝试次数 +1）。
@@ -441,14 +442,14 @@ npm run api:generate
 6. 任意步骤失败：清理本次已生成的转码/封面对象，记录 `processing_error`，状态置 `FAILED`；未超过最大尝试次数时按间隔自动重试。
 7. 处理成功后清理临时目录；重新处理成功时删除该视频旧的转码/封面对象（按 `videoId` 前缀精确匹配）。
 
-### 17.2 状态与可见性
+### 18.2 状态与可见性
 
 - 状态：`PENDING / PROCESSING / COMPLETED / FAILED`，记录开始/完成时间、尝试次数与失败原因。
 - 仅 `COMPLETED` 视频出现在列表、搜索、收藏列表、详情与播放中；`PENDING/PROCESSING/FAILED` 视频详情返回 404，避免误认为可播放。
 - `GET /api/videos/{id}/processing-status` 返回 `{status, error}`，投稿页据此轮询；完成后自动跳转详情。
 - 处理任务与 F-10 上传任务状态相互独立。
 
-### 17.3 FFmpeg 与配置
+### 18.3 FFmpeg 与配置
 
 | 配置 | 默认值 |
 |---|---|
@@ -466,6 +467,7 @@ npm run api:generate
 - 并发由固定线程池限制；任务通过条件 UPDATE 原子领取，重复领取不会重复处理。
 - 服务重启后，超过 `stale-timeout` 的 `PROCESSING` 任务自动回到 `PENDING` 继续处理。
 - 无音轨视频可正常转码；不覆盖原始上传对象，输出对象 Key 由后端生成。
+
 ## 19. 已知限制与后续可扩展
 
 已明确不做：
