@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, ArrowLeft, RotateCcw, UserRound } from 'lucide-react'
@@ -11,10 +11,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import CommentSection from '@/components/video/CommentSection'
 import VideoFavoriteButton from '@/components/video/VideoFavoriteButton'
 import VideoLikeButton from '@/components/video/VideoLikeButton'
+import VideoPlayer from '@/components/video/VideoPlayer'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/axios'
 import { formatDateTime, formatDuration, formatPlayCount } from '@/lib/format'
+import { createOnceGuard } from '@/lib/play-count'
 
 export default function VideoDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -27,14 +29,17 @@ export default function VideoDetailPage() {
     query: { enabled: hasValidId, staleTime: 30_000 },
   })
   const increment = useIncrementVideoPlayCount()
-  const playedRef = useRef(false)
-  const [videoFailed, setVideoFailed] = useState(false)
+  const playGuardRef = useRef(createOnceGuard())
+
+  // 切换到另一个视频时重置播放量上报守卫，保证新视频仍能统计一次。
+  useEffect(() => {
+    playGuardRef.current = createOnceGuard()
+  }, [numericId])
 
   const handlePlay = () => {
-    if (playedRef.current) {
+    if (!playGuardRef.current()) {
       return
     }
-    playedRef.current = true
     increment.mutate(
       { id: numericId },
       {
@@ -98,21 +103,15 @@ export default function VideoDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
-          <div className="relative aspect-video w-full bg-black">
-            <video
-              controls
-              preload="metadata"
-              src={data.videoUrl}
-              className="h-full w-full"
-              onPlay={handlePlay}
-              onError={() => setVideoFailed(true)}
-            />
-            {videoFailed ? (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/85 px-4 text-center text-sm text-white">
-                视频加载失败，请稍后重试
-              </div>
-            ) : null}
-          </div>
+          <VideoPlayer
+            key={numericId}
+            videoId={numericId}
+            videoUrl={data.videoUrl}
+            posterUrl={data.coverUrl}
+            durationSec={data.durationSec}
+            title={data.title}
+            onFirstPlay={handlePlay}
+          />
 
           <div>
             <h1 className="text-xl leading-snug font-semibold">{data.title ?? '未命名视频'}</h1>
