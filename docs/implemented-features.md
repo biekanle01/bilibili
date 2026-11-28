@@ -28,6 +28,7 @@
 | F-11 | 视频转码与处理 | 已完成 | FFprobe 元信息、H.264/AAC 标准 MP4 转码、封面生成、处理状态与失败原因、自动重试、中断恢复、转码后播放 |
 | F-12 | 视频播放器体验增强 | 已完成 | 自定义控制栏、播放/暂停、进度拖动、时间显示、音量/静音、全屏、倍速、进度记忆、键盘快捷键、加载/错误/处理状态（集成 F-11）、移动端适配 |
 | F-13 | 弹幕系统 | 已完成（MVP） | danmu.js 渲染、滚动/顶部/底部弹幕、时间分段加载、发送/颜色/字号、开关/透明度/显示区域、设置持久化、本人删除、举报接口、频率与敏感词限制 |
+| F-14 | 观看历史 | 已完成 | 登录用户自动记录/更新观看进度、服务端历史跨设备恢复、观看历史分页页、继续观看、删除单条与清空、匿名用户沿用本地进度记忆 |
 
 ---
 
@@ -159,6 +160,7 @@
 | `V10__create_video_upload_task_table.sql` | `video_upload_task` 表、上传任务状态与清理索引 |
 | `V11__add_video_processing_fields.sql` | `video` 处理状态、错误、尝试次数、时间、原始对象 Key、宽高/编码/文件大小与处理索引 |
 | `V12__create_video_danmaku_tables.sql` | `video_danmaku`、`video_danmaku_report` 表与时间窗口/用户维度索引 |
+| `V13__create_video_watch_history_table.sql` | `video_watch_history` 表、`(user_id, video_id)` 唯一索引、用户最后观看时间联合索引 |
 
 数据表：
 
@@ -171,6 +173,7 @@
 - `video_upload_task`：上传 ID（唯一）、用户、对象 Key（唯一）、文件名、MIME、声明大小、状态、视频 ID、过期时间。
 - `video_danmaku`：视频 ID、用户 ID、内容、相对视频毫秒位置、类型、颜色、字号、状态、创建时间、逻辑删除。
 - `video_danmaku_report`：弹幕 ID、举报人、原因、补充说明、处理状态、创建时间；`(danmaku_id, reporter_user_id)` 唯一。
+- `video_watch_history`：用户 ID、视频 ID、最后观看进度、视频总时长、最后观看时间、首次观看时间、更新时间、逻辑删除；`(user_id, video_id)` 唯一。
 
 统一约定：
 
@@ -229,7 +232,7 @@
 - 后端分层：`controller` / `service` / `mapper` / `entity` / `dto` / `vo` / `common` / `config` / `security`。
 - 前端：`pages` / `components` / `contexts` / `lib` / `api/generated`。
 - OpenAPI：`/v3/api-docs`、`/swagger-ui.html`，声明 `bearerAuth`。
-- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite`、`category`、`upload` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
+- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite`、`category`、`upload`、`danmaku`、`history` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
 - Axios：统一实例，请求自动携带 Bearer Token，响应统一解包 `data`。
 
 ---
@@ -259,7 +262,7 @@ npm run api:generate
 
 说明：
 
-- Flyway 启动时自动执行 V1–V11。
+- Flyway 启动时自动执行 V1–V13。
 - 接口验证使用 `http/backend-api.http`（IDEA HTTP Client），包含视频、账号、评论请求。
 - 数据库可用 IDEA Database 面板 `bilibili@localhost` 查看。
 
@@ -269,13 +272,13 @@ npm run api:generate
 
 | 范围 | 命令 | 当前结果 |
 |---|---|---|
-| 后端单元测试 | `mvn test`（后端目录） | 232 个用例通过 |
-| 前端单元测试 | `npm run test`（前端目录） | 151 个用例通过 |
+| 后端单元测试 | `mvn test`（后端目录） | 253 个用例通过 |
+| 前端单元测试 | `npm run test`（前端目录） | 172 个用例通过 |
 | 前端构建 | `npm run build` | 通过 |
 | 浏览器联调 | 投稿上传、处理状态轮询、转码后详情播放；首页分类、搜索、点赞/收藏、评论、资料；播放器播放/倍速/进度恢复/快捷键/移动端布局；处理中/处理失败页面（Mock 接口验证）；F-13 弹幕显示、开关、透明度持久化、发送与本人删除 | 已通过（F-13 部分人工验收待补） |
 
-后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传、处理成功/失败/中断恢复/产物清理、未完成视频不可见。
-前端测试覆盖：格式化、Token/登录态、401 判定、回跳、表单校验、昵称、上传与重试、收藏、搜索、视频文件与投稿表单校验、播放器动作/进度记忆/快捷键/状态解析/播放量幂等、弹幕数据转换与设置持久化。
+后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传、处理成功/失败/中断恢复/产物清理、未完成视频不可见、观看历史新增/更新幂等/分页排序/用户隔离/删除与清空/非法进度。
+前端测试覆盖：格式化、Token/登录态、401 判定、回跳、表单校验、昵称、上传与重试、收藏、搜索、视频文件与投稿表单校验、播放器动作/进度记忆/快捷键/状态解析/播放量幂等、弹幕数据转换与设置持久化、观看历史同步节流/乱序保护/恢复优先级/失败降级/列表缓存更新。
 
 ---
 
@@ -513,7 +516,47 @@ npm run api:generate
 - 已通过单元测试覆盖：时间窗口参数、内容/颜色/类型/字号校验、敏感词、频率限制、重复内容、作者删除、重复举报、数据转换、设置持久化。
 - 尚未由开发者完成浏览器点击验收：进度条拖动后的 seek 重置、0.5x/2x 倍速、全屏内弹幕、390px 移动端布局、举报 UI（当前仅接口）。这些列入人工验收表。
 
-## 20. 已知限制与后续可扩展
+## 20. 观看历史（F-14）
+
+### 20.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| POST | `/api/videos/{videoId}/history` | Bearer JWT | body `{progressSeconds, durationSeconds}`；新增或更新当前用户观看进度 |
+| GET | `/api/users/me/history?page=1&size=10` | Bearer JWT | 我的观看历史分页，按最后观看时间倒序，`size` 1–50 |
+| GET | `/api/users/me/history/{videoId}` | Bearer JWT | 当前用户对指定视频的历史记录，无记录返回 `null` |
+| DELETE | `/api/users/me/history/{videoId}` | Bearer JWT | 删除当前用户的一条观看历史，幂等 |
+| DELETE | `/api/users/me/history` | Bearer JWT | 清空当前用户全部观看历史，幂等 |
+
+### 20.2 规则
+
+- `video_watch_history` 使用 `(user_id, video_id)` 唯一索引，同一用户同一视频最多一条记录。
+- 写入使用 `INSERT ... ON DUPLICATE KEY UPDATE`：首次创建保留 `created_at`，重复观看更新进度、时长与 `last_watched_at`，逻辑删除后再次观看恢复原记录。
+- `userId` 只从 JWT 当前登录用户获取，不接受客户端传入；所有查询/删除/清空都按 `user_id` 隔离。
+- 视频必须存在且 `processing_status = COMPLETED`，否则写入返回 404 / `40401`。
+- `progressSeconds >= 0`、`durationSeconds > 0`；进度超过服务端记录的视频时长时收敛到总时长，避免写入无效位置。
+- 历史列表通过 `video` 联表过滤已删除、不可见或未完成视频，不泄露无权访问的视频信息。
+- 列表分页与总数使用同一过滤条件，按 `last_watched_at DESC, id DESC` 稳定排序。
+- 响应不返回数据库实体，`id` 与 `videoId` 统一返回字符串。
+
+### 20.3 前端
+
+- `/history` 登录后展示封面、标题、UP 主、最后观看时间、进度条与继续观看入口；支持分页、骨架屏、空态、错误重试。
+- 删除单条与清空全部均需二次确认，成功后立即更新当前分页缓存并给出提示；清空后回到第 1 页并显示空态。
+- Header 用户菜单新增「观看历史」入口；未登录访问跳转登录并回跳。
+- 删除/清空后更新或失效 TanStack Query 历史缓存，避免等待整页刷新。
+
+### 20.4 与 F-12 进度记忆整合
+
+- 匿名用户不请求服务端历史接口，完全沿用 F-12 的 `localStorage` 进度记忆。
+- 登录用户优先使用服务端历史恢复；服务端明确无记录时从头播放，不把本地旧进度写回服务端。
+- 服务端历史请求失败时降级使用本地进度，不阻塞视频播放。
+- 服务端进度在视频元数据加载后按实际时长安全修正：小于 3 秒或距结尾不足 3 秒不恢复，超出时长从头播放。
+- 播放中每 12 秒同步一次；暂停、seek、播放结束、页面隐藏/离开时立即提交；初始化阶段不提交 0 秒。
+- 同一时刻最多一个同步请求在途，在途期间只保留最新进度，完成后继续发送，避免乱序覆盖；请求失败静默忽略，不影响播放。
+- 组件按 `videoId` 隔离同步状态，快速切换视频时旧请求只写入旧视频。
+
+## 21. 已知限制与后续可扩展
 
 已明确不做：
 
@@ -529,5 +572,6 @@ npm run api:generate
 - 点赞/收藏用户列表、通知、防刷与风控、收藏夹分组。
 - 全文检索、拼音搜索、搜索热词与搜索历史。
 - 投稿封面自定义、断点续传、上传内容审核、原始视频对象自动清理、手动重试接口。
+- 观看历史批量选择删除、历史搜索、观看统计图表、推荐算法、多设备实时同步、未登录历史迁移、复杂观看时长统计。
 
 后续候选功能（未实现）：弹幕举报处理后台、弹幕审核、HLS/多清晰度、封面编辑、收藏夹分组、全文检索、自动清理调度。

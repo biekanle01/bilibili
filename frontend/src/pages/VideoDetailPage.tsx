@@ -18,6 +18,7 @@ import VideoLikeButton from '@/components/video/VideoLikeButton'
 import VideoPlayer from '@/components/video/VideoPlayer'
 import { DanmakuSettingsProvider } from '@/contexts/DanmakuSettingsContext'
 import { useDanmakuData } from '@/hooks/useDanmakuData'
+import { useWatchHistorySync } from '@/hooks/useWatchHistorySync'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/axios'
@@ -71,6 +72,7 @@ export default function VideoDetailPage() {
   const playGuardRef = useRef(createOnceGuard())
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null)
   const danmaku = useDanmakuData(numericId, videoElement)
+  const watchHistory = useWatchHistorySync(numericId)
 
   // 切换到另一个视频时重置播放量上报守卫，保证新视频仍能统计一次。
   useEffect(() => {
@@ -256,6 +258,9 @@ export default function VideoDetailPage() {
               processingStatus={serverProcessingStatus}
               onFirstPlay={handlePlay}
               onVideoReady={setVideoElement}
+              resumeInfo={watchHistory.resume}
+              onResumeApplied={watchHistory.markResumeApplied}
+              onProgressEvent={watchHistory.reportProgress}
               controlSlot={
                 <DanmakuControls
                   comments={danmaku.comments}

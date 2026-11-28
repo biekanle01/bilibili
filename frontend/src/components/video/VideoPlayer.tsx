@@ -43,6 +43,12 @@ import {
 } from '@/lib/player-progress'
 import { handlePlayerShortcut } from '@/lib/player-shortcuts'
 import { resolveVideoStatus } from '@/lib/player-status'
+import {
+  ANONYMOUS_RESUME,
+  resolveServerProgressPosition,
+  type PlayerResumeInfo,
+} from '@/lib/watch-history-resume'
+import type { WatchHistorySyncReason } from '@/lib/watch-history-sync'
 import { cn } from '@/lib/utils'
 
 interface VideoPlayerProps {
@@ -61,6 +67,16 @@ interface VideoPlayerProps {
   children?: ReactNode
   /** 控制栏右侧插槽（弹幕开关等） */
   controlSlot?: ReactNode
+  /** 进度恢复策略：登录用户优先服务端历史，匿名用户沿用本地记忆 */
+  resumeInfo?: PlayerResumeInfo
+  /** 完成本次恢复决策（包括从头播放）后触发，用于开启服务端进度同步 */
+  onResumeApplied?: () => void
+  /** 播放进度事件，供观看历史同步层节流提交 */
+  onProgressEvent?: (
+    position: number,
+    duration: number,
+    reason: WatchHistorySyncReason,
+  ) => void
 }
 
 interface WebkitVideoElement extends HTMLVideoElement {
@@ -88,6 +104,9 @@ export default function VideoPlayer({
   onVideoReady,
   children,
   controlSlot,
+  resumeInfo = ANONYMOUS_RESUME,
+  onResumeApplied,
+  onProgressEvent,
 }: VideoPlayerProps) {
   const status = resolveVideoStatus({ videoUrl, status: processingStatus })
   const containerRef = useRef<HTMLDivElement>(null)
@@ -95,6 +114,7 @@ export default function VideoPlayer({
   const saverRef = useRef(createProgressSaver())
   const latestProgressRef = useRef({ position: 0, duration: 0 })
   const resumeAfterRetryRef = useRef<number | null>(null)
+  const resumeAppliedKeyRef = useRef<string | null>(null)
   const hideTimerRef = useRef<number | null>(null)
 
   const [isPlaying, setIsPlaying] = useState(false)
@@ -126,6 +146,7 @@ export default function VideoPlayer({
     setIsFullscreen(false)
     setShowShortcutHints(false)
     resumeAfterRetryRef.current = null
+    resumeAppliedKeyRef.current = null
     latestProgressRef.current = { position: 0, duration: 0 }
   }, [videoId, videoUrl, durationSec])
 
@@ -135,11 +156,88 @@ export default function VideoPlayer({
     return () => onVideoReady?.(null)
   }, [onVideoReady, videoUrl, status])
 
+  /**
+   * 应用本次进度恢复策略：
+   * - 资源错误重试优先回到出错前位置；
+   * - 登录用户使用服务端历史，并按实际元数据做安全修正；
+   * - 服务端失败或无登录态时使用本地进度；
+   * - 登录用户服务端明确无历史时从头播放并清理本地旧进度。
+   */
+  const applyResume = useCallback(
+    (total: number) => {
+      const video = videoRef.current
+      if (!video) {
+        return
+      }
+      const retryPosition = resumeAfterRetryRef.current
+      if (retryPosition != null && Number.isFinite(retryPosition) && retryPosition > 0) {
+        resumeAfterRetryRef.current = null
+        const next = seekTo(video, retryPosition)
+        setCurrentTime(next)
+        latestProgressRef.current = { position: next, duration: total }
+        onResumeApplied?.()
+        return
+      }
+      if (!resumeInfo.ready) {
+        return
+      }
+      const key = `${videoId}:${resumeInfo.progressSeconds ?? 'none'}:${resumeInfo.fallbackToLocal ? 'local' : 'server'}`
+      if (resumeAppliedKeyRef.current === key) {
+        return
+      }
+      resumeAppliedKeyRef.current = key
+
+      if (resumeInfo.progressSeconds != null) {
+        const position = resolveServerProgressPosition(
+          resumeInfo.progressSeconds,
+          total,
+          resumeInfo.durationSeconds,
+        )
+        if (position != null) {
+          const next = seekTo(video, position)
+          setCurrentTime(next)
+          latestProgressRef.current = { position: next, duration: total }
+        } else {
+          // 进度超出时长或已接近结尾：按规则从头播放，并避免残留旧本地进度。
+          clearProgress(videoId)
+        }
+        onResumeApplied?.()
+        return
+      }
+
+      if (resumeInfo.fallbackToLocal) {
+        const stored = readProgress(videoId)
+        const startPosition = resolveStartupPosition({ stored, duration: total })
+        if (startPosition === null) {
+          if (stored) {
+            clearProgress(videoId)
+          }
+        } else {
+          const next = seekTo(video, startPosition)
+          setCurrentTime(next)
+          latestProgressRef.current = { position: next, duration: total }
+        }
+      } else {
+        clearProgress(videoId)
+      }
+      onResumeApplied?.()
+    },
+    [onResumeApplied, resumeInfo, videoId],
+  )
+
+  // 若元数据先于服务端历史返回，等恢复策略就绪后再应用，避免提前跳到 0 秒。
+  useEffect(() => {
+    if (metadataLoaded) {
+      applyResume(duration)
+    }
+  }, [applyResume, duration, metadataLoaded])
+
   // 卸载、页面隐藏时保存最后进度。
   useEffect(() => {
     const persist = () => {
       const { position, duration: total } = latestProgressRef.current
       saverRef.current.flush(videoId, position, total)
+      onProgressEvent?.(position, total, 'leave')
     }
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') {
@@ -153,7 +251,7 @@ export default function VideoPlayer({
       document.removeEventListener('visibilitychange', handleVisibility)
       persist()
     }
-  }, [videoId])
+  }, [onProgressEvent, videoId])
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -255,6 +353,7 @@ export default function VideoPlayer({
           const next = seekBy(video, delta)
           setCurrentTime(next)
           latestProgressRef.current = { position: next, duration: video.duration }
+          onProgressEvent?.(next, video.duration, 'seek')
         },
         changeVolume: (delta) => {
           const video = videoRef.current
@@ -270,7 +369,7 @@ export default function VideoPlayer({
     }
     window.addEventListener('keydown', listener)
     return () => window.removeEventListener('keydown', listener)
-  }, [status, sourceError, togglePlay, handleToggleMute, handleToggleFullscreen])
+  }, [status, sourceError, togglePlay, handleToggleMute, handleToggleFullscreen, onProgressEvent])
 
   const handleLoadedMetadata = () => {
     const video = videoRef.current
@@ -281,21 +380,7 @@ export default function VideoPlayer({
     setDuration(total)
     setMetadataLoaded(true)
     setBuffering(false)
-
-    const retryPosition = resumeAfterRetryRef.current
-    resumeAfterRetryRef.current = null
-    const stored = readProgress(videoId)
-    const startPosition = resolveStartupPosition({ retryPosition, stored, duration: total })
-
-    if (startPosition === null) {
-      if (stored && retryPosition === null) {
-        clearProgress(videoId)
-      }
-      return
-    }
-    const next = seekTo(video, startPosition)
-    setCurrentTime(next)
-    latestProgressRef.current = { position: next, duration: total }
+    applyResume(total)
   }
 
   const handleTimeUpdate = () => {
@@ -307,6 +392,7 @@ export default function VideoPlayer({
     setCurrentTime(position)
     latestProgressRef.current = { position, duration: video.duration }
     saverRef.current.record(videoId, position, video.duration)
+    onProgressEvent?.(position, video.duration, 'tick')
   }
 
   const handleProgress = () => {
@@ -325,6 +411,9 @@ export default function VideoPlayer({
     setCurrentTime(video?.duration ?? 0)
     latestProgressRef.current = { position: 0, duration: video?.duration ?? 0 }
     saverRef.current.clear(videoId)
+    if (video) {
+      onProgressEvent?.(video.duration, video.duration, 'ended')
+    }
   }
 
   const handleRetry = () => {
@@ -350,6 +439,7 @@ export default function VideoPlayer({
     const next = seekTo(video, value)
     setCurrentTime(next)
     latestProgressRef.current = { position: next, duration: video.duration }
+    onProgressEvent?.(next, video.duration, 'seek')
   }
 
   const handleVolumeChange = (value: number) => {
@@ -411,6 +501,7 @@ export default function VideoPlayer({
             const video = videoRef.current
             if (video) {
               saverRef.current.flush(videoId, video.currentTime, video.duration)
+              onProgressEvent?.(video.currentTime, video.duration, 'pause')
             }
           }}
           onWaiting={() => setBuffering(true)}
