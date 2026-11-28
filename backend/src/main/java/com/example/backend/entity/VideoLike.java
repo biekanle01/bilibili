@@ -52,5 +52,5 @@ public class VideoLike implements Serializable {
      * 逻辑删除：0 已点赞，1 已取消
      */
     @TableLogic
-    private Byte isDeleted;
+    private Integer isDeleted;
 }

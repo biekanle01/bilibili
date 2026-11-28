@@ -3,9 +3,11 @@ package com.example.backend.generator;
 
 import com.baomidou.mybatisplus.generator.FastAutoGenerator;
 import com.baomidou.mybatisplus.generator.config.OutputFile;
+import com.baomidou.mybatisplus.generator.config.rules.DbColumnType;
 import com.baomidou.mybatisplus.generator.engine.VelocityTemplateEngine;
 
 import java.nio.file.Paths;
+import java.sql.Types;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -119,6 +121,19 @@ public final class CodeGenerator {
 
         // 3. 连接数据库并自动读取表结构
         FastAutoGenerator.create(jdbcUrl, username, password)
+
+                // 数据类型转换：逻辑删除列 TINYINT 统一映射为 Integer，
+                // 与项目现有实体保持一致；其他 TINYINT 仍按默认规则生成 Byte。
+                .dataSourceConfig(builder -> builder.typeConvertHandler(
+                        (globalConfig, typeRegistry, metaInfo) -> {
+                            if (!logicDeleteColumn.isBlank()
+                                    && logicDeleteColumn.equalsIgnoreCase(metaInfo.getColumnName())
+                                    && metaInfo.getJdbcType() != null
+                                    && metaInfo.getJdbcType().TYPE_CODE == Types.TINYINT) {
+                                return DbColumnType.INTEGER;
+                            }
+                            return typeRegistry.getColumnType(metaInfo);
+                        }))
 
                 // 全局配置
                 .globalConfig(builder -> builder
