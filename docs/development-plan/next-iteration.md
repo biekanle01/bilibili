@@ -27,13 +27,13 @@
 | 数据库 | 本地 MySQL 已应用 `V11`；F-13 只追加 `V12`，不修改历史迁移 |
 | 后端环境 | JDK 17、Maven、MySQL 8、MinIO；F-11 需要 FFmpeg/FFprobe |
 | 前端环境 | Node.js、`npm install`、Orval 生成流程可用 |
-| 端口 | F-13 Worktree 建议前端 `5176`、后端 `8083`，代理指向 `http://localhost:8083` |
+| 端口 | 前端 `5173`、后端 `8080`，代理指向 `http://localhost:8080` |
 | 分支 | 建议 `feature/F-13-danmaku`，目录 `../bilibili-f13-danmaku` |
 | 契约 | 先冻结弹幕 API 契约，再启动前端数据层，避免反复重生成 |
 
 多 Worktree 约定：
 
-- 不占用或终止其他 Worktree 的 `5173/5174/5175/8080/8081/8082` 进程。
+- 默认使用标准端口 `5173` / `8080`；如并行开发再通过环境变量覆盖，不终止其他 Worktree 进程。
 - 不清理共享 MySQL/MinIO 数据。
 - 只追加 Flyway 迁移，不改 `V1`～`V11`。
 
