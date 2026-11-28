@@ -1,0 +1,85 @@
+package com.example.backend.security;
+
+import com.example.backend.entity.User;
+import com.example.backend.mapper.UserMapper;
+import jakarta.servlet.FilterChain;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class JwtAuthenticationFilterTest {
+
+    private UserMapper userMapper;
+    private JwtService jwtService;
+    private JwtAuthenticationFilter filter;
+
+    @BeforeEach
+    void setUp() {
+        JwtProperties properties = new JwtProperties();
+        properties.setSecret("0123456789abcdef0123456789abcdef");
+        properties.setIssuer("bilibili-backend");
+        properties.setExpireSeconds(3600);
+        jwtService = new JwtService(properties);
+        userMapper = mock(UserMapper.class);
+        filter = new JwtAuthenticationFilter(jwtService, userMapper);
+        SecurityContextHolder.clearContext();
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void validToken_shouldEstablishAuthentication() throws Exception {
+        when(userMapper.selectById(7L)).thenReturn(new User());
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + jwtService.generateToken(7L));
+        AtomicReference<Authentication> captured = new AtomicReference<>();
+
+        filter.doFilter(request, new MockHttpServletResponse(), capturingChain(captured));
+
+        assertThat(captured.get()).isNotNull();
+        assertThat(captured.get().getName()).isEqualTo("7");
+    }
+
+    @Test
+    void invalidToken_shouldContinueAnonymously() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer broken-token");
+        AtomicReference<Authentication> captured = new AtomicReference<>();
+
+        filter.doFilter(request, new MockHttpServletResponse(), capturingChain(captured));
+
+        assertThat(captured.get()).isNull();
+        verify(userMapper, never()).selectById(org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void deletedUser_shouldContinueAnonymously() throws Exception {
+        when(userMapper.selectById(7L)).thenReturn(null);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + jwtService.generateToken(7L));
+        AtomicReference<Authentication> captured = new AtomicReference<>();
+
+        filter.doFilter(request, new MockHttpServletResponse(), capturingChain(captured));
+
+        assertThat(captured.get()).isNull();
+    }
+
+    private FilterChain capturingChain(AtomicReference<Authentication> captured) {
+        return (request, response) -> captured.set(SecurityContextHolder.getContext().getAuthentication());
+    }
+}

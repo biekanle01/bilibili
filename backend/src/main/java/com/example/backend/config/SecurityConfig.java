@@ -1,0 +1,80 @@
+package com.example.backend.config;
+
+import com.example.backend.mapper.UserMapper;
+import com.example.backend.security.JwtAuthenticationFilter;
+import com.example.backend.security.JwtProperties;
+import com.example.backend.security.JwtService;
+import com.example.backend.security.RestAuthenticationEntryPoint;
+import com.example.backend.security.SecurityProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+/**
+ * 无状态 JWT 安全配置：公开视频与认证接口匿名放行，其余接口需登录。
+ */
+@Configuration
+@EnableWebSecurity
+@EnableConfigurationProperties({JwtProperties.class, SecurityProperties.class})
+public class SecurityConfig {
+
+    private final JwtService jwtService;
+    private final UserMapper userMapper;
+    private final RestAuthenticationEntryPoint authenticationEntryPoint;
+
+    public SecurityConfig(JwtService jwtService, UserMapper userMapper,
+                          RestAuthenticationEntryPoint authenticationEntryPoint) {
+        this.jwtService = jwtService;
+        this.userMapper = userMapper;
+        this.authenticationEntryPoint = authenticationEntryPoint;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        JwtAuthenticationFilter jwtAuthenticationFilter = new JwtAuthenticationFilter(jwtService, userMapper);
+        http
+                .cors(Customizer.withDefaults())
+                .csrf(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(registry -> registry
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers("/api/videos/**").permitAll()
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error")
+                        .permitAll()
+                        .anyRequest().authenticated())
+                .exceptionHandling(configurer -> configurer.authenticationEntryPoint(authenticationEntryPoint))
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+        return http.build();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder(SecurityProperties securityProperties) {
+        return new BCryptPasswordEncoder(securityProperties.getBcryptStrength());
+    }
+
+    /**
+     * 禁用 Spring Boot 自动生成的默认内存用户，避免启动日志输出随机密码。
+     */
+    @Bean
+    public UserDetailsService userDetailsService() {
+        return username -> {
+            throw new UsernameNotFoundException("本服务不使用 UserDetailsService 认证");
+        };
+    }
+}

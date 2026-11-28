@@ -19,3 +19,55 @@ GET {{api}}/videos?page=0&size=8
 
 ### 6. 视频不存在（id=999999，预期 404）
 GET {{api}}/videos/999999
+
+### 7. 注册（成功后将 token 写入全局变量）
+POST {{api}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "alice_01",
+  "password": "abc12345",
+  "nickname": "爱丽丝"
+}
+
+> {%
+    client.global.set("token", response.body.data.token);
+%}
+
+### 8. 注册重复用户名（预期 409 / 40901）
+POST {{api}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "ALICE_01",
+  "password": "abc12345"
+}
+
+### 9. 登录
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "Alice_01",
+  "password": "abc12345"
+}
+
+> {%
+    client.global.set("token", response.body.data.token);
+%}
+
+### 10. 当前用户（需先执行登录或注册）
+GET {{api}}/users/me
+Authorization: Bearer {{token}}
+
+### 11. 当前用户 - 未携带 Token（预期 401 / 40101）
+GET {{api}}/users/me
+
+### 12. 登录失败（预期 401 / 40101）
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "alice_01",
+  "password": "wrong12345"
+}

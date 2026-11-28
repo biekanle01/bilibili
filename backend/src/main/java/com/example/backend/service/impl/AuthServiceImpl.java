@@ -1,0 +1,139 @@
+package com.example.backend.service.impl;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.backend.common.BusinessException;
+import com.example.backend.common.ErrorCode;
+import com.example.backend.dto.LoginRequest;
+import com.example.backend.dto.RegisterRequest;
+import com.example.backend.entity.User;
+import com.example.backend.mapper.UserMapper;
+import com.example.backend.security.JwtProperties;
+import com.example.backend.security.JwtService;
+import com.example.backend.service.AuthService;
+import com.example.backend.vo.AuthTokenVO;
+import com.example.backend.vo.UserVO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * 账号认证实现：用户名规范化 + BCrypt + 无状态 JWT。
+ */
+@Service
+@RequiredArgsConstructor
+public class AuthServiceImpl implements AuthService {
+
+    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{3,19}$");
+    private static final Pattern PASSWORD_PATTERN = Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d)[\\x21-\\x7E]{8,32}$");
+    private static final String LOGIN_FAILED = "用户名或密码错误";
+    private static final String UNAUTHORIZED_MESSAGE = "未登录或登录已过期";
+    private static final String USERNAME_EXISTS = "用户名已存在";
+
+    private final UserMapper userMapper;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final JwtProperties jwtProperties;
+
+    @Override
+    @Transactional
+    public AuthTokenVO register(RegisterRequest request) {
+        String username = validateUsername(request.username());
+        validatePassword(request.password());
+        String normalized = normalize(username);
+
+        Long existing = userMapper.selectCount(Wrappers.<User>lambdaQuery()
+                .eq(User::getUsernameNormalized, normalized));
+        if (existing != null && existing > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, USERNAME_EXISTS);
+        }
+
+        User user = new User();
+        user.setUsername(username);
+        user.setUsernameNormalized(normalized);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setNickname(resolveNickname(request.nickname(), username));
+        user.setIsDeleted(0);
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException exception) {
+            throw new BusinessException(ErrorCode.CONFLICT, USERNAME_EXISTS);
+        }
+
+        User saved = userMapper.selectById(user.getId());
+        return buildAuth(saved == null ? user : saved);
+    }
+
+    @Override
+    public AuthTokenVO login(LoginRequest request) {
+        if (request.password() == null || !PASSWORD_PATTERN.matcher(request.password()).matches()) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, LOGIN_FAILED);
+        }
+        String normalized = request.username().trim().toLowerCase(Locale.ROOT);
+        User user = userMapper.selectOne(Wrappers.<User>lambdaQuery()
+                .eq(User::getUsernameNormalized, normalized));
+        if (user == null || (user.getIsDeleted() != null && user.getIsDeleted() != 0)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, LOGIN_FAILED);
+        }
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, LOGIN_FAILED);
+        }
+        return buildAuth(user);
+    }
+
+    @Override
+    public UserVO currentUser(long userId) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, UNAUTHORIZED_MESSAGE);
+        }
+        return toVO(user);
+    }
+
+    private String validateUsername(String rawUsername) {
+        String username = rawUsername == null ? "" : rawUsername.trim();
+        if (!USERNAME_PATTERN.matcher(username).matches()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "username: 用户名格式不正确");
+        }
+        return username;
+    }
+
+    private void validatePassword(String password) {
+        if (password == null || !PASSWORD_PATTERN.matcher(password).matches()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "password: 密码需 8–32 位，且同时包含字母和数字");
+        }
+    }
+
+    private String resolveNickname(String rawNickname, String username) {
+        if (rawNickname == null || rawNickname.isBlank()) {
+            return username;
+        }
+        String nickname = rawNickname.trim();
+        if (nickname.length() > 20) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "nickname: 昵称长度需为 1–20 字符");
+        }
+        return nickname;
+    }
+
+    private String normalize(String username) {
+        return username.toLowerCase(Locale.ROOT);
+    }
+
+    private AuthTokenVO buildAuth(User user) {
+        String token = jwtService.generateToken(user.getId());
+        return new AuthTokenVO(token, jwtProperties.getExpireSeconds(), toVO(user));
+    }
+
+    private UserVO toVO(User user) {
+        return new UserVO(
+                String.valueOf(user.getId()),
+                user.getUsername(),
+                user.getNickname(),
+                user.getAvatarUrl(),
+                user.getCreatedAt());
+    }
+}

@@ -1,0 +1,48 @@
+import type { UserVO } from '@/api/generated/model'
+
+export type AuthStatus = 'ANONYMOUS' | 'RESTORING' | 'AUTHENTICATED'
+
+export interface AuthState {
+  status: AuthStatus
+  user: UserVO | null
+}
+
+export type AuthAction =
+  | { type: 'RESTORE_START' }
+  | { type: 'RESTORE_SUCCESS'; user: UserVO }
+  | { type: 'RESTORE_FAILURE' }
+  | { type: 'AUTHENTICATED'; user: UserVO }
+  | { type: 'LOGOUT' }
+
+export const initialAuthState: AuthState = {
+  status: 'ANONYMOUS',
+  user: null,
+}
+
+export function authReducer(state: AuthState, action: AuthAction): AuthState {
+  switch (action.type) {
+    case 'RESTORE_START':
+      return { status: 'RESTORING', user: null }
+    case 'RESTORE_SUCCESS':
+      return { status: 'AUTHENTICATED', user: action.user }
+    case 'RESTORE_FAILURE':
+      return { status: 'ANONYMOUS', user: null }
+    case 'AUTHENTICATED':
+      return { status: 'AUTHENTICATED', user: action.user }
+    case 'LOGOUT':
+      return { status: 'ANONYMOUS', user: null }
+    default:
+      return state
+  }
+}
+
+/** 只有命中这些前缀的 401 才允许清理登录态，公开接口与登录/注册不在其中。 */
+export const PROTECTED_URL_PREFIXES = ['/users']
+
+export function isProtectedAuthUrl(url: string | undefined): boolean {
+  if (!url) {
+    return false
+  }
+  const path = url.replace(/^https?:\/\/[^/]+/i, '').replace(/^\/api(?=\/)/, '')
+  return PROTECTED_URL_PREFIXES.some((prefix) => path.startsWith(`${prefix}/`))
+}

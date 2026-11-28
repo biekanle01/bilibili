@@ -32,6 +32,14 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+    expire-seconds: ${JWT_EXPIRE_SECONDS:86400}
+    issuer: ${JWT_ISSUER:bilibili-backend}
+  security:
+    bcrypt-strength: ${BCRYPT_STRENGTH:10}
+
 logging:
   level:
     com.example.backend.mapper: debug

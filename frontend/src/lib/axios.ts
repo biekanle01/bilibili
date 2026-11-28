@@ -1,4 +1,6 @@
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
+import { isProtectedAuthUrl } from './auth-state'
+import { clearToken, getToken } from './auth-token'
 
 export interface ApiPayload<T> {
   code: number
@@ -32,6 +34,28 @@ export const axiosInstance = axios.create({
   },
 })
 
+/**
+ * 仅当 401 来自受保护接口且本地存在 Token 时才清理登录态。
+ * 登录 / 注册与公开视频接口的 401 不得触发登出。
+ */
+function clearAuthIfUnauthorized(status: number | undefined, url: string | undefined): void {
+  if (status !== 401 || !getToken() || !isProtectedAuthUrl(url)) {
+    return
+  }
+  clearToken()
+}
+
+axiosInstance.interceptors.request.use((config) => {
+  const url = config.url ?? ''
+  if (!url.startsWith('/auth/')) {
+    const token = getToken()
+    if (token) {
+      config.headers.set('Authorization', `Bearer ${token}`)
+    }
+  }
+  return config
+})
+
 axiosInstance.interceptors.response.use(
   (response) => {
     const payload = response.data as ApiPayload<unknown> | null
@@ -44,6 +68,7 @@ axiosInstance.interceptors.response.use(
     return response.data as never
   },
   (error: AxiosError<ApiPayload<unknown>>) => {
+    clearAuthIfUnauthorized(error.response?.status, error.config?.url)
     const payload = error.response?.data
     if (payload && typeof payload === 'object' && typeof payload.code === 'number') {
       return Promise.reject(
