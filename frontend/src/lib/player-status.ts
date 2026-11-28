@@ -26,10 +26,10 @@ export function resolveVideoStatus({ videoUrl, status }: VideoStatusInput): Reso
   if (normalized === 'FAILED') {
     return 'failed'
   }
-  if (normalized === 'PROCESSING') {
+  if (normalized === 'PROCESSING' || normalized === 'PENDING') {
     return 'processing'
   }
-  if (normalized === 'READY') {
+  if (normalized === 'READY' || normalized === 'COMPLETED') {
     return hasUrl(videoUrl) ? 'ready' : 'processing'
   }
   return hasUrl(videoUrl) ? 'ready' : 'processing'

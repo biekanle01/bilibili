@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
 import com.example.backend.common.UploadTaskStatus;
+import com.example.backend.common.VideoProcessingStatus;
 import com.example.backend.config.UploadProperties;
 import com.example.backend.dto.UploadCompleteRequest;
 import com.example.backend.dto.UploadInitRequest;
@@ -155,6 +156,9 @@ public class VideoUploadTaskServiceImpl extends ServiceImpl<VideoUploadTaskMappe
         video.setTitle(title);
         video.setCoverUrl("https://picsum.photos/seed/" + task.getUploadId() + "/640/360");
         video.setVideoUrl(object.publicUrl());
+        video.setSourceObjectKey(task.getObjectKey());
+        video.setProcessingStatus(VideoProcessingStatus.PENDING.name());
+        video.setProcessingAttempts(0);
         video.setDurationSec(0);
         video.setPlayCount(0L);
         video.setUpName(StringUtils.hasText(user.getNickname()) ? user.getNickname() : user.getUsername());

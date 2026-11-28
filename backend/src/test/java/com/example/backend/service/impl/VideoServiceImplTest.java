@@ -3,6 +3,7 @@ package com.example.backend.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.VideoProcessingStatus;
 import com.example.backend.dto.VideoPageQuery;
 import com.example.backend.entity.Video;
 import com.example.backend.entity.VideoCategory;
@@ -161,6 +162,32 @@ class VideoServiceImplTest {
     }
 
     @Test
+    void getVideoDetail_shouldThrowNotFoundWhenNotCompleted() {
+        Video video = sampleVideo(1L);
+        video.setProcessingStatus(VideoProcessingStatus.PENDING.name());
+        when(videoMapper.selectById(1L)).thenReturn(video);
+
+        BusinessException exception = catchThrowableOfType(
+                () -> videoService.getVideoDetail(1L), BusinessException.class);
+
+        assertThat(exception).isNotNull();
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void getProcessingStatus_shouldReturnStatusAndError() {
+        Video video = sampleVideo(1L);
+        video.setProcessingStatus(VideoProcessingStatus.FAILED.name());
+        video.setProcessingError("转码失败");
+        when(videoMapper.selectById(1L)).thenReturn(video);
+
+        var status = videoService.getProcessingStatus(1L);
+
+        assertThat(status.status()).isEqualTo("FAILED");
+        assertThat(status.error()).isEqualTo("转码失败");
+    }
+
+    @Test
     void getVideoDetail_shouldReturnMappedDetail() {
         when(videoMapper.selectById(1L)).thenReturn(sampleVideo(1L));
 
@@ -217,6 +244,7 @@ class VideoServiceImplTest {
 
     private Video sampleVideo(long id) {
         Video video = new Video();
+        video.setProcessingStatus(VideoProcessingStatus.COMPLETED.name());
         video.setId(id);
         video.setTitle("测试视频");
         video.setCoverUrl("https://example.com/cover/1.jpg");

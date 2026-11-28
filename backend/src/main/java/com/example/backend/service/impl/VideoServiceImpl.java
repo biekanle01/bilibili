@@ -3,6 +3,7 @@ package com.example.backend.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.VideoProcessingStatus;
 import com.example.backend.dto.VideoPageQuery;
 import com.example.backend.entity.Video;
 import com.example.backend.mapper.VideoCategoryMapper;
@@ -11,6 +12,7 @@ import com.example.backend.service.VideoService;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoDetailVO;
 import com.example.backend.vo.VideoListItemVO;
+import com.example.backend.vo.VideoProcessingStatusVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +57,8 @@ public class VideoServiceImpl implements VideoService {
     @Override
     public VideoDetailVO getVideoDetail(long id) {
         Video video = videoMapper.selectById(id);
-        if (video == null) {
+        if (video == null
+                || !VideoProcessingStatus.COMPLETED.name().equals(video.getProcessingStatus())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);
         }
         return toDetail(video);
@@ -75,10 +78,18 @@ public class VideoServiceImpl implements VideoService {
         return video.getPlayCount();
     }
 
+    @Override
+    public VideoProcessingStatusVO getProcessingStatus(long id) {
+        Video video = videoMapper.selectById(id);
+        if (video == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);
+        }
+        return new VideoProcessingStatusVO(video.getProcessingStatus(), video.getProcessingError());
+    }
+
     /**
      * 转义 LIKE 通配符，使用 '/' 作为转义符，避免用户输入被当作通配符。
-     */
-    private String escapeLike(String value) {
+     */    private String escapeLike(String value) {
         return value.replace("/", "//")
                 .replace("%", "/%")
                 .replace("_", "/_");

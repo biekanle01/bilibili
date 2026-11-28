@@ -5,6 +5,7 @@ import { AlertCircle, ArrowLeft, RotateCcw, UserRound } from 'lucide-react'
 import {
   getGetVideoQueryKey,
   useGetVideo,
+  useGetVideoProcessingStatus,
   useIncrementVideoPlayCount,
 } from '@/api/generated/video/video'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -28,6 +29,39 @@ export default function VideoDetailPage() {
   const { data, isPending, isError, error, refetch } = useGetVideo(numericId, {
     query: { enabled: hasValidId, staleTime: 30_000 },
   })
+  const detailNotFound =
+    error instanceof ApiError && (error.code === 40401 || error.status === 404)
+
+  // F-11：未完成处理的视频详情返回 404，通过处理状态接口区分「处理中」与「不存在」。
+  const {
+    data: processingData,
+    isPending: isProcessingPending,
+    isError: isProcessingError,
+    error: processingError,
+    refetch: refetchProcessing,
+  } = useGetVideoProcessingStatus(numericId, {
+    query: {
+      enabled: hasValidId && detailNotFound,
+      staleTime: 0,
+      refetchInterval: (query) => {
+        const current = query.state.data?.status
+        return current === 'PENDING' || current === 'PROCESSING' || current === 'FAILED'
+          ? 3000
+          : false
+      },
+    },
+  })
+
+  const serverProcessingStatus = processingData?.status?.toUpperCase() ?? null
+  const processingFailed = serverProcessingStatus === 'FAILED'
+  const processingInProgress =
+    serverProcessingStatus === 'PENDING' || serverProcessingStatus === 'PROCESSING'
+  const statusNotFound =
+    detailNotFound &&
+    isProcessingError &&
+    processingError instanceof ApiError &&
+    (processingError.code === 40401 || processingError.status === 404)
+
   const increment = useIncrementVideoPlayCount()
   const playGuardRef = useRef(createOnceGuard())
 
@@ -35,6 +69,13 @@ export default function VideoDetailPage() {
   useEffect(() => {
     playGuardRef.current = createOnceGuard()
   }, [numericId])
+
+  // 处理完成后刷新详情，自动从等待态切换到播放器。
+  useEffect(() => {
+    if (detailNotFound && serverProcessingStatus === 'COMPLETED') {
+      void refetch()
+    }
+  }, [detailNotFound, serverProcessingStatus, refetch])
 
   const handlePlay = () => {
     if (!playGuardRef.current()) {
@@ -50,17 +91,111 @@ export default function VideoDetailPage() {
     )
   }
 
-  const notFound =
-    !hasValidId || (error instanceof ApiError && (error.code === 40401 || error.status === 404))
+  const notFoundView = (
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
+      <p className="text-lg font-semibold">视频不存在或已删除</p>
+      <p className="text-sm text-muted-foreground">该视频可能已被 UP 主删除，或者链接有误。</p>
+      <Button asChild>
+        <Link to="/">返回首页</Link>
+      </Button>
+    </div>
+  )
 
-  if (notFound) {
+  if (!hasValidId || statusNotFound) {
+    return notFoundView
+  }
+
+  if (detailNotFound) {
+    if (isProcessingPending || serverProcessingStatus === 'COMPLETED') {
+      return (
+        <div className="space-y-4">
+          <Skeleton className="aspect-video w-full" />
+          <Skeleton className="h-6 w-2/3" />
+          <Skeleton className="h-4 w-1/3" />
+        </div>
+      )
+    }
+
+    if (isProcessingError) {
+      return (
+        <div className="space-y-4">
+          <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
+            <ArrowLeft /> 返回首页
+          </Button>
+          <Alert variant="destructive">
+            <AlertCircle />
+            <AlertTitle>视频处理状态查询失败</AlertTitle>
+            <AlertDescription className="flex flex-col gap-3">
+              <span>
+                {processingError instanceof ApiError
+                  ? processingError.message
+                  : '网络异常，请稍后重试'}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-fit"
+                onClick={() => {
+                  void refetchProcessing()
+                  void refetch()
+                }}
+              >
+                <RotateCcw /> 重试
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </div>
+      )
+    }
+
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
-        <p className="text-lg font-semibold">视频不存在或已删除</p>
-        <p className="text-sm text-muted-foreground">该视频可能已被 UP 主删除，或者链接有误。</p>
-        <Button asChild>
-          <Link to="/">返回首页</Link>
+      <div className="space-y-4">
+        <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
+          <ArrowLeft /> 返回首页
         </Button>
+
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="space-y-4">
+            <VideoPlayer
+              key={numericId}
+              videoId={numericId}
+              videoUrl={null}
+              durationSec={0}
+              processingStatus={serverProcessingStatus}
+            />
+            <div>
+              <h1 className="text-xl leading-snug font-semibold">
+                {processingFailed ? '视频处理失败' : '视频处理中'}
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                {processingFailed
+                  ? '该视频暂时无法播放，系统可能仍在自动重试，请稍后再试或联系 UP 主。'
+                  : '视频已上传，正在转码并生成封面；处理完成后页面会自动刷新，无需手动操作。'}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => {
+                  void refetchProcessing()
+                  void refetch()
+                }}
+              >
+                <RotateCcw /> 重新查询
+              </Button>
+            </div>
+          </div>
+
+          <aside className="h-fit border border-border p-4">
+            <p className="text-xs text-muted-foreground">处理状态</p>
+            <p className="mt-1 text-2xl font-semibold">
+              {processingFailed ? '处理失败' : processingInProgress ? '处理中' : '等待处理'}
+            </p>
+            <div className="mt-4 border-t border-border pt-4 text-xs text-muted-foreground">
+              <p>处理完成后即可播放</p>
+            </div>
+          </aside>
+        </div>
       </div>
     )
   }
@@ -110,6 +245,7 @@ export default function VideoDetailPage() {
             posterUrl={data.coverUrl}
             durationSec={data.durationSec}
             title={data.title}
+            processingStatus={serverProcessingStatus}
             onFirstPlay={handlePlay}
           />
 

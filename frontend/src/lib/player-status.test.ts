@@ -17,8 +17,21 @@ describe('resolveVideoStatus', () => {
       resolveVideoStatus({ videoUrl: 'http://localhost:9000/videos/1.mp4', status: 'PROCESSING' }),
     ).toBe('processing')
     expect(
+      resolveVideoStatus({ videoUrl: 'http://localhost:9000/videos/1.mp4', status: 'PENDING' }),
+    ).toBe('processing')
+    expect(
       resolveVideoStatus({ videoUrl: 'http://localhost:9000/videos/1.mp4', status: 'FAILED' }),
     ).toBe('failed')
+  })
+
+  it('maps F-11 COMPLETED status to ready when a url exists', () => {
+    expect(
+      resolveVideoStatus({
+        videoUrl: 'http://localhost:9000/videos/processed/1/a.mp4',
+        status: 'COMPLETED',
+      }),
+    ).toBe('ready')
+    expect(resolveVideoStatus({ status: 'COMPLETED' })).toBe('processing')
   })
 
   it('requires a url even when server reports ready', () => {

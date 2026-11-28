@@ -3,6 +3,7 @@ package com.example.backend.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.VideoProcessingStatus;
 import com.example.backend.entity.Video;
 import com.example.backend.mapper.VideoFavoriteMapper;
 import com.example.backend.mapper.VideoMapper;
@@ -39,7 +40,7 @@ class VideoFavoriteServiceImplTest {
 
     @Test
     void getStatus_shouldReturnFalseForAnonymous() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(favoriteMapper.countByVideoId(1L)).thenReturn(12L);
 
         FavoriteStatusVO result = favoriteService.getStatus(1L, null);
@@ -51,7 +52,7 @@ class VideoFavoriteServiceImplTest {
 
     @Test
     void getStatus_shouldReturnFavoritedForUser() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(favoriteMapper.countActive(7L, 1L)).thenReturn(1L);
         when(favoriteMapper.countByVideoId(1L)).thenReturn(12L);
 
@@ -73,7 +74,7 @@ class VideoFavoriteServiceImplTest {
 
     @Test
     void favorite_shouldUpsertAndReturnLatestCount() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(favoriteMapper.countByVideoId(1L)).thenReturn(13L);
 
         FavoriteStatusVO result = favoriteService.favorite(1L, 7L);
@@ -85,7 +86,7 @@ class VideoFavoriteServiceImplTest {
 
     @Test
     void favorite_shouldBeIdempotentOnRepeatedCalls() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(favoriteMapper.countByVideoId(1L)).thenReturn(13L);
 
         favoriteService.favorite(1L, 7L);
@@ -106,7 +107,7 @@ class VideoFavoriteServiceImplTest {
 
     @Test
     void unfavorite_shouldSoftDeleteAndReturnLatestCount() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(favoriteMapper.countByVideoId(1L)).thenReturn(12L);
 
         FavoriteStatusVO result = favoriteService.unfavorite(1L, 7L);
@@ -118,7 +119,7 @@ class VideoFavoriteServiceImplTest {
 
     @Test
     void unfavorite_shouldBeIdempotentOnRepeatedCalls() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(favoriteMapper.countByVideoId(1L)).thenReturn(12L);
 
         favoriteService.unfavorite(1L, 7L);
@@ -167,8 +168,15 @@ class VideoFavoriteServiceImplTest {
         assertThat(result.hasMore()).isFalse();
     }
 
+    private Video visibleVideo() {
+        Video video = new Video();
+        video.setProcessingStatus(VideoProcessingStatus.COMPLETED.name());
+        return video;
+    }
+
     private Video video(long id, String title) {
         Video video = new Video();
+        video.setProcessingStatus(VideoProcessingStatus.COMPLETED.name());
         video.setId(id);
         video.setTitle(title);
         video.setCoverUrl("https://example.com/cover/" + id + ".jpg");
