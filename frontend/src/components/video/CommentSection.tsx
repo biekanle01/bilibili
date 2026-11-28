@@ -11,6 +11,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import UserAvatar from '@/components/user/UserAvatar'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/lib/axios'
 import { formatDateTime } from '@/lib/format'
@@ -199,14 +200,29 @@ export default function CommentSection({ videoId }: { videoId: number }) {
           {comments.map((comment, index) => {
             const nickname = comment.nickname ?? DELETED_AUTHOR
             const isOwn = user?.id === comment.userId
+            const authorId = comment.userId
+            const canVisitAuthor = Boolean(authorId) && nickname !== DELETED_AUTHOR
             return (
               <li key={comment.id ?? index} className="flex gap-3 py-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center bg-secondary text-sm font-semibold text-secondary-foreground">
-                  {nickname.slice(0, 1).toUpperCase()}
-                </span>
+                {canVisitAuthor ? (
+                  <Link to={`/space/${authorId}`} aria-label={`访问 ${nickname} 的主页`}>
+                    <UserAvatar nickname={nickname} size="sm" />
+                  </Link>
+                ) : (
+                  <UserAvatar nickname={nickname} size="sm" />
+                )}
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="text-sm font-medium text-foreground">{nickname}</span>
+                    {canVisitAuthor ? (
+                      <Link
+                        to={`/space/${authorId}`}
+                        className="text-sm font-medium text-foreground hover:text-primary"
+                      >
+                        {nickname}
+                      </Link>
+                    ) : (
+                      <span className="text-sm font-medium text-foreground">{nickname}</span>
+                    )}
                     <span>{comment.createdAt ? formatDateTime(comment.createdAt) : ''}</span>
                     {isOwn ? (
                       <button

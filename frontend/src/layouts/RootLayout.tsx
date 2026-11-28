@@ -59,10 +59,28 @@ export default function RootLayout() {
                 </summary>
                 <div className="absolute top-full right-0 z-20 mt-2 w-32 border border-border bg-popover p-1">
                   <Link
+                    to={`/space/${user.id}`}
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    我的主页
+                  </Link>
+                  <Link
                     to="/upload"
                     className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
                   >
                     投稿
+                  </Link>
+                  <Link
+                    to="/following"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    我的关注
+                  </Link>
+                  <Link
+                    to="/followers"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    我的粉丝
                   </Link>
                   <Link
                     to="/favorites"

@@ -32,6 +32,11 @@ public class Video implements Serializable {
     private Long id;
 
     /**
+     * 投稿用户 ID，历史种子数据可能为空
+     */
+    private Long userId;
+
+    /**
      * 视频标题
      */
     private String title;

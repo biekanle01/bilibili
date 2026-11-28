@@ -283,7 +283,13 @@ export default function VideoDetailPage() {
               <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <span className="flex items-center gap-1">
                   <UserRound className="h-3.5 w-3.5" />
-                  {data.upName ?? '未知 UP 主'}
+                  {data.userId ? (
+                    <Link to={`/space/${data.userId}`} className="hover:text-primary">
+                      {data.upName ?? '未知 UP 主'}
+                    </Link>
+                  ) : (
+                    data.upName ?? '未知 UP 主'
+                  )}
                 </span>
                 <span>·</span>
                 <span>{formatPlayCount(data.playCount ?? 0)} 播放</span>

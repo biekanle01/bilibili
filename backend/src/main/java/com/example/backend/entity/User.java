@@ -30,6 +30,8 @@ public class User {
 
     private String avatarUrl;
 
+    private String bio;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

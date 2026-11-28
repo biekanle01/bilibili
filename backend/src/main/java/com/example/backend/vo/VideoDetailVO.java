@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
  */
 public record VideoDetailVO(
         String id,
+        String userId,
         String title,
         String coverUrl,
         String videoUrl,
