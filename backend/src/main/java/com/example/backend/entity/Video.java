@@ -47,6 +47,56 @@ public class Video implements Serializable {
     private String videoUrl;
 
     /**
+     * F-10 原始上传对象 Key
+     */
+    private String sourceObjectKey;
+
+    /**
+     * 处理状态：PENDING/PROCESSING/COMPLETED/FAILED
+     */
+    private String processingStatus;
+
+    /**
+     * 最近一次处理失败原因
+     */
+    private String processingError;
+
+    /**
+     * 已尝试处理次数
+     */
+    private Integer processingAttempts;
+
+    /**
+     * 最近一次处理开始时间
+     */
+    private LocalDateTime processingStartedAt;
+
+    /**
+     * 处理完成时间
+     */
+    private LocalDateTime processingCompletedAt;
+
+    /**
+     * 视频宽度（像素）
+     */
+    private Integer width;
+
+    /**
+     * 视频高度（像素）
+     */
+    private Integer height;
+
+    /**
+     * 视频编码格式
+     */
+    private String codec;
+
+    /**
+     * 标准播放文件大小（字节）
+     */
+    private Long fileSize;
+
+    /**
      * 视频时长（秒）
      */
     private Integer durationSec;

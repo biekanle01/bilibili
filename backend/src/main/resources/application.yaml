@@ -50,6 +50,17 @@ app:
     max-size-bytes: ${VIDEO_UPLOAD_MAX_SIZE_BYTES:104857600}
     url-expire-seconds: ${VIDEO_UPLOAD_URL_EXPIRE_SECONDS:900}
     task-expire-seconds: ${VIDEO_UPLOAD_TASK_EXPIRE_SECONDS:3600}
+  processing:
+    enabled: ${VIDEO_PROCESSING_ENABLED:true}
+    ffmpeg-path: ${VIDEO_FFMPEG_PATH:ffmpeg}
+    ffprobe-path: ${VIDEO_FFPROBE_PATH:ffprobe}
+    timeout-seconds: ${VIDEO_PROCESSING_TIMEOUT_SECONDS:600}
+    max-concurrent: ${VIDEO_PROCESSING_MAX_CONCURRENT:2}
+    max-attempts: ${VIDEO_PROCESSING_MAX_ATTEMPTS:3}
+    retry-delay-seconds: ${VIDEO_PROCESSING_RETRY_DELAY_SECONDS:60}
+    stale-timeout-seconds: ${VIDEO_PROCESSING_STALE_TIMEOUT_SECONDS:600}
+    poll-interval-ms: ${VIDEO_PROCESSING_POLL_INTERVAL_MS:5000}
+    work-dir: ${VIDEO_PROCESSING_WORK_DIR:}
 
 logging:
   level:

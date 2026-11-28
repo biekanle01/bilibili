@@ -58,6 +58,7 @@
                v.is_deleted
         FROM video_favorite f
                  INNER JOIN video v ON v.id = f.video_id AND v.is_deleted = 0
+                    AND v.processing_status = 'COMPLETED'
         WHERE f.user_id = #{userId}
           AND f.is_deleted = 0
         ORDER BY f.created_at DESC, f.id DESC

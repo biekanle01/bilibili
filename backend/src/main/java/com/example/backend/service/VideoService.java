@@ -4,6 +4,7 @@ import com.example.backend.dto.VideoPageQuery;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoDetailVO;
 import com.example.backend.vo.VideoListItemVO;
+import com.example.backend.vo.VideoProcessingStatusVO;
 
 /**
  * 视频业务接口。
@@ -24,4 +25,9 @@ public interface VideoService {
      * 播放量原子自增并返回最新值。
      */
     long incrementPlayCount(long id);
+
+    /**
+     * 查询视频处理状态，供投稿后轮询。
+     */
+    VideoProcessingStatusVO getProcessingStatus(long id);
 }

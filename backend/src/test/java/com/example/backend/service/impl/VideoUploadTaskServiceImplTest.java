@@ -147,6 +147,9 @@ class VideoUploadTaskServiceImplTest {
         assertThat(video.getCategoryId()).isEqualTo(3L);
         assertThat(video.getUpName()).isEqualTo("爱丽丝");
         assertThat(video.getVideoUrl()).isEqualTo("http://minio/media/a.mp4");
+        assertThat(video.getSourceObjectKey()).isEqualTo(OBJECT_KEY);
+        assertThat(video.getProcessingStatus()).isEqualTo("PENDING");
+        assertThat(video.getProcessingAttempts()).isZero();
         assertThat(video.getDurationSec()).isZero();
         assertThat(task.getStatus()).isEqualTo(UploadTaskStatus.COMPLETED.name());
         assertThat(task.getVideoId()).isEqualTo(42L);

@@ -2,6 +2,7 @@ package com.example.backend.service.impl;
 
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.VideoProcessingStatus;
 import com.example.backend.entity.Video;
 import com.example.backend.mapper.VideoLikeMapper;
 import com.example.backend.mapper.VideoMapper;
@@ -30,7 +31,7 @@ class VideoLikeServiceImplTest {
 
     @Test
     void getStatus_shouldReturnFalseForAnonymous() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(likeMapper.countByVideoId(1L)).thenReturn(12L);
 
         LikeStatusVO result = likeService.getStatus(1L, null);
@@ -42,7 +43,7 @@ class VideoLikeServiceImplTest {
 
     @Test
     void getStatus_shouldReturnLikedForUserWhoLiked() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(likeMapper.countActive(1L, 7L)).thenReturn(1L);
         when(likeMapper.countByVideoId(1L)).thenReturn(12L);
 
@@ -64,7 +65,7 @@ class VideoLikeServiceImplTest {
 
     @Test
     void like_shouldUpsertAndReturnLatestCount() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(likeMapper.countByVideoId(1L)).thenReturn(13L);
 
         LikeStatusVO result = likeService.like(1L, 7L);
@@ -86,7 +87,7 @@ class VideoLikeServiceImplTest {
 
     @Test
     void unlike_shouldBeIdempotentAndReturnLatestCount() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         when(likeMapper.countByVideoId(1L)).thenReturn(12L);
 
         LikeStatusVO result = likeService.unlike(1L, 7L);
@@ -94,6 +95,12 @@ class VideoLikeServiceImplTest {
         verify(likeMapper).softDeleteLike(1L, 7L);
         assertThat(result.liked()).isFalse();
         assertThat(result.likeCount()).isEqualTo(12L);
+    }
+
+    private Video visibleVideo() {
+        Video video = new Video();
+        video.setProcessingStatus(VideoProcessingStatus.COMPLETED.name());
+        return video;
     }
 
     private BusinessException exceptionOf(Runnable action) {
