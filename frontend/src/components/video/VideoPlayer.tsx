@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -55,6 +55,12 @@ interface VideoPlayerProps {
   processingStatus?: string | null
   /** 首次点击播放时触发，用于播放量统计（调用方需自行保证只上报一次） */
   onFirstPlay?: () => void
+  /** video 元素挂载/卸载回调，供弹幕层等外部能力读取播放时间 */
+  onVideoReady?: (video: HTMLVideoElement | null) => void
+  /** 覆盖在视频画面上的附加层（弹幕等），不拦截鼠标事件 */
+  children?: ReactNode
+  /** 控制栏右侧插槽（弹幕开关等） */
+  controlSlot?: ReactNode
 }
 
 interface WebkitVideoElement extends HTMLVideoElement {
@@ -79,6 +85,9 @@ export default function VideoPlayer({
   title,
   processingStatus,
   onFirstPlay,
+  onVideoReady,
+  children,
+  controlSlot,
 }: VideoPlayerProps) {
   const status = resolveVideoStatus({ videoUrl, status: processingStatus })
   const containerRef = useRef<HTMLDivElement>(null)
@@ -119,6 +128,12 @@ export default function VideoPlayer({
     resumeAfterRetryRef.current = null
     latestProgressRef.current = { position: 0, duration: 0 }
   }, [videoId, videoUrl, durationSec])
+
+  // 向外部暴露真实 video 元素，弹幕层据此同步播放时间。
+  useEffect(() => {
+    onVideoReady?.(videoRef.current)
+    return () => onVideoReady?.(null)
+  }, [onVideoReady, videoUrl, status])
 
   // 卸载、页面隐藏时保存最后进度。
   useEffect(() => {
@@ -411,6 +426,10 @@ export default function VideoPlayer({
         <div className="h-full w-full bg-black" />
       )}
 
+      {children ? (
+        <div className="pointer-events-none absolute inset-0 z-[1]">{children}</div>
+      ) : null}
+
       {status === 'processing' ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center text-white">
           <LoaderCircle className="size-7 animate-spin" aria-hidden />
@@ -453,7 +472,7 @@ export default function VideoPlayer({
             event.stopPropagation()
             togglePlay()
           }}
-          className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/55 text-white backdrop-blur hover:bg-black/70 [&_svg]:size-7"
+          className="absolute top-1/2 left-1/2 z-20 size-14 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/55 text-white backdrop-blur hover:bg-black/70 [&_svg]:size-7"
         >
           <Play className="fill-current" />
         </Button>
@@ -463,8 +482,9 @@ export default function VideoPlayer({
         <div
           className={cn(
             'absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 pt-8 pb-2 text-white transition-opacity duration-200 sm:px-3',
-            controlsHidden && 'pointer-events-none opacity-0',
+            controlsHidden && 'pointer-events-none',
           )}
+          style={{ opacity: controlsHidden ? 0 : 1 }}
         >
           <div className="relative mb-1">
             <div className="pointer-events-none absolute top-1/2 right-0 left-0 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25">
@@ -524,6 +544,7 @@ export default function VideoPlayer({
             </div>
 
             <div className="ml-auto flex items-center gap-1">
+              {controlSlot}
               <Button
                 type="button"
                 variant="ghost"

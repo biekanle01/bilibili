@@ -45,7 +45,7 @@ npm run api:generate # Orval from http://localhost:8080/v3/api-docs (backend mus
 
 - Java: 4-space indent, `PascalCase` classes, `camelCase` methods/fields, records for DTO/VO, constructor injection via `@RequiredArgsConstructor`. DB tables/columns are `snake_case`; API IDs are returned as strings.
 - TypeScript/React: 2-space indent, function components (`PascalCase` files), `camelCase` helpers, `@/` path alias, `cn()` for class names.
-- Do not modify applied Flyway migrations; add the next version (currently `V11`).
+- Do not modify applied Flyway migrations; add the next version (currently `V12`).
 - Do not hand-edit `frontend/src/api/generated/`; regenerate with Orval.
 - Use existing `ApiResponse` (`{code,message,data}`) and `ErrorCode`; `code = 0` means success.
 

@@ -7,7 +7,7 @@ import { defineConfig } from 'orval'
 export default defineConfig({
   backend: {
     input: {
-      target: 'http://localhost:8080/v3/api-docs',
+      target: process.env.ORVAL_API_URL ?? 'http://localhost:8080/v3/api-docs',
       override: {
         transformer: './src/api/transformer.ts',
       },

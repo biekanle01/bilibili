@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.VideoDanmakuReportMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.example.backend.entity.VideoDanmakuReport">
+        <id column="id" property="id" />
+        <result column="danmaku_id" property="danmakuId" />
+        <result column="reporter_user_id" property="reporterUserId" />
+        <result column="reason" property="reason" />
+        <result column="description" property="description" />
+        <result column="status" property="status" />
+        <result column="created_at" property="createdAt" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, danmaku_id, reporter_user_id, reason, description, status, created_at
+    </sql>
+
+</mapper>

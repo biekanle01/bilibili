@@ -1,9 +1,15 @@
 # F-13 弹幕系统 PRD
 
-> 状态：规划中，未实现。
-> 文档性质：产品需求与技术设计，不代表代码已落地。
-> 基线：F-12 分支 `cba998f`（包含 F-01～F-12）。
+> 状态：MVP 已实现（`feature/F-13-danmaku`，待合并）。
+> 文档性质：产品需求与技术设计；已实现部分以实际代码为准。
+> 基线：F-13 分支，包含 F-01～F-13 MVP。
 > 目标迭代：下一轮。
+>
+> 实现说明：
+>
+> - 渲染引擎：`danmu.js@1.2.1`（MIT），仅使用公开 API。
+> - 管理员审核、举报处理后台、举报 UI 仍为 P1；举报后端接口已实现。
+> - 已通过单元测试与部分浏览器联调；完整人工验收项见 `docs/implemented-features.md`。
 
 ## 1. 背景与目标
 
@@ -64,7 +70,7 @@ F-12 已经把播放器的时间、播放状态和全屏容器集中在一个组
 | FR-09 | 内容长度限制 | 1～100 个 Unicode 码点，纯文本单行 |
 | FR-10 | 发送频率限制 | 用户级最小间隔 + 时间窗总量 |
 | FR-11 | 重复内容限制 | 同用户同视频短时间内相同内容拒绝 |
-| FR-12 | 基础屏蔽 | 复用敏感词库，命中直接拒绝；状态字段预留 `HIDDEN` |
+| FR-12 | 基础屏蔽 | 复用敏感词库，命中直接拒绝；状态字段支持 `REJECTED` |
 | FR-13 | 分段加载 | 按 30 秒时间窗加载，拖动后加载目标窗口 |
 | FR-14 | 偏好记忆 | localStorage 保存开关/透明度/字号/区域，损坏时回退默认值 |
 | FR-15 | 移动端与全屏 | 控制栏、设置面板、发送器在小屏与全屏下可用 |
@@ -129,16 +135,16 @@ F-12 已经把播放器的时间、播放状态和全屏容器集中在一个组
 
 - 前端窗口大小：30 秒。
 - 进入页面或播放到窗口末段时，加载当前窗口，并预取下一窗口。
-- 缓存键：`['danmaku-segment', videoId, fromMs, toMs]`。
+- 缓存键：Orval 生成的 `['/videos/{videoId}/danmaku', params]`。
 - 拖动到任意时间：立即请求目标窗口；在数据返回前该窗口不显示弹幕。
 - 单窗口最多返回 500 条；超过时设置 `hasMore=true`，MVP 不继续翻页。
-- 内存中最多保留当前视频最近 5 个窗口，切换视频后释放。
+- TanStack Query 缓存 5 分钟；页面同一时刻只消费当前窗口与下一窗口，切换视频后不串数据。
 
 ## 5. 数据模型
 
 ### 5.1 迁移版本
 
-- 下一迁移版本：`V12__create_video_danmaku_tables.sql`。
+- 已执行迁移版本：`V12__create_video_danmaku_tables.sql`。
 - 必须遵守现有规范：`BIGINT` 主键、`snake_case`、`DATETIME`、`TINYINT` 逻辑删除、无外键、`utf8mb4`。
 
 ### 5.2 `video_danmaku`
@@ -149,13 +155,13 @@ F-12 已经把播放器的时间、播放状态和全屏容器集中在一个组
 | `video_id` | BIGINT | NOT NULL | 视频 ID |
 | `user_id` | BIGINT | NOT NULL | 发送用户 ID |
 | `content` | VARCHAR(100) | NOT NULL | 纯文本，1～100 码点 |
-| `time_offset_ms` | INT | NOT NULL | 相对视频时间，毫秒 |
-| `type` | VARCHAR(10) | NOT NULL DEFAULT 'SCROLL' | `SCROLL` / `TOP` / `BOTTOM` |
-| `color` | CHAR(7) | NOT NULL DEFAULT '#FFFFFF' | `#RRGGBB`，服务端白名单 |
-| `font_size` | SMALLINT | NOT NULL DEFAULT 25 | 18 / 25 / 36 |
-| `status` | VARCHAR(16) | NOT NULL DEFAULT 'VISIBLE' | `VISIBLE` / `HIDDEN` / `PENDING` |
+| `time_offset_ms` | BIGINT | NOT NULL | 相对视频时间，毫秒 |
+| `type` | VARCHAR(20) | NOT NULL DEFAULT 'SCROLL' | `SCROLL` / `TOP` / `BOTTOM` |
+| `color` | VARCHAR(7) | NOT NULL DEFAULT '#FFFFFF' | `#RRGGBB`，服务端 8 色白名单 |
+| `font_size` | VARCHAR(10) | NOT NULL DEFAULT 'MEDIUM' | `SMALL` / `MEDIUM` / `LARGE` |
+| `status` | VARCHAR(20) | NOT NULL DEFAULT 'NORMAL' | `NORMAL` / `REJECTED` |
 | `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 发送时间 |
-| `is_deleted` | TINYINT | NOT NULL DEFAULT 0 | 用户/管理员删除标记 |
+| `is_deleted` | TINYINT | NOT NULL DEFAULT 0 | 用户删除标记 |
 
 索引：
 
@@ -172,7 +178,7 @@ KEY idx_danmaku_user_created (user_id, created_at)
 - 不建立外键，保持与现有表一致，由业务层校验视频和用户。
 - 不使用分表/分区；当前数据规模不需要。
 
-示例 DDL（规划，不在本轮执行）：
+示例 DDL（已通过 V12 执行）：
 
 ```sql
 CREATE TABLE video_danmaku
@@ -181,11 +187,11 @@ CREATE TABLE video_danmaku
     video_id       BIGINT       NOT NULL COMMENT '视频 ID',
     user_id        BIGINT       NOT NULL COMMENT '发送用户 ID',
     content        VARCHAR(100) NOT NULL COMMENT '弹幕内容（纯文本）',
-    time_offset_ms INT          NOT NULL COMMENT '相对视频时间（毫秒）',
-    type           VARCHAR(10)  NOT NULL DEFAULT 'SCROLL' COMMENT 'SCROLL/TOP/BOTTOM',
-    color          CHAR(7)      NOT NULL DEFAULT '#FFFFFF' COMMENT '颜色 #RRGGBB',
-    font_size      SMALLINT     NOT NULL DEFAULT 25 COMMENT '字号：18/25/36',
-    status         VARCHAR(16)  NOT NULL DEFAULT 'VISIBLE' COMMENT 'VISIBLE/HIDDEN/PENDING',
+    time_offset_ms BIGINT       NOT NULL COMMENT '相对视频时间（毫秒）',
+    type           VARCHAR(20)  NOT NULL DEFAULT 'SCROLL' COMMENT 'SCROLL/TOP/BOTTOM',
+    color          VARCHAR(7)   NOT NULL DEFAULT '#FFFFFF' COMMENT '颜色 #RRGGBB',
+    font_size      VARCHAR(10)  NOT NULL DEFAULT 'MEDIUM' COMMENT 'SMALL/MEDIUM/LARGE',
+    status         VARCHAR(20)  NOT NULL DEFAULT 'NORMAL' COMMENT 'NORMAL/REJECTED',
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     is_deleted     TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 正常，1 删除',
     PRIMARY KEY (id),
@@ -198,17 +204,17 @@ CREATE TABLE video_danmaku
 
 ### 5.3 `video_danmaku_report`
 
-P1 使用；MVP 可先建表，也可随举报功能一起建。为避免二次迁移，建议 F-13 MVP 一次建好。
+举报接口已实现，举报处理后台为 P1。
 
 | 字段 | 类型 | 约束/默认 | 说明 |
 |---|---|---|---|
 | `id` | BIGINT | PK | 举报 ID |
 | `danmaku_id` | BIGINT | NOT NULL | 被举报弹幕 |
 | `reporter_user_id` | BIGINT | NOT NULL | 举报人 |
-| `reason` | VARCHAR(200) | NOT NULL | 举报原因 |
-| `status` | VARCHAR(16) | NOT NULL DEFAULT 'PENDING' | `PENDING` / `ACCEPTED` / `REJECTED` |
+| `reason` | VARCHAR(100) | NOT NULL | 举报原因 |
+| `description` | VARCHAR(500) | NULL | 补充说明 |
+| `status` | VARCHAR(20) | NOT NULL DEFAULT 'PENDING' | `PENDING` / `ACCEPTED` / `REJECTED` |
 | `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 举报时间 |
-| `is_deleted` | TINYINT | NOT NULL DEFAULT 0 | 逻辑删除 |
 
 索引：
 
@@ -241,7 +247,7 @@ GET /api/videos/{videoId}/danmaku?fromMs=60000&toMs=90000&limit=500
 | `toMs` | int | 否 | > `fromMs`，窗口 ≤ 60000 | `fromMs + 30000` |
 | `limit` | int | 否 | 1～500 | 500 |
 
-- 行为：只返回 `status='VISIBLE' AND is_deleted=0`，按 `time_offset_ms ASC, id ASC`。
+- 行为：只返回 `status='NORMAL' AND is_deleted=0`，按 `time_offset_ms ASC, id ASC`。
 - 视频不存在或未完成处理：404 / `40401`。
 - 响应：
 
@@ -296,7 +302,7 @@ Content-Type: application/json
 - `timeOffsetMs`：≥ 0 且 ≤ 视频时长毫秒 + 允许 1 秒误差。
 - `type`：`SCROLL` / `TOP` / `BOTTOM`。
 - `color`：8 种预设颜色白名单。
-- `fontSize`：18 / 25 / 36。
+- `fontSize`：`SMALL` / `MEDIUM` / `LARGE`，前端映射 18 / 25 / 36 px。
 - 频率：同一用户最小间隔 1 秒；5 分钟窗口最多 20 条。
 - 重复：同用户同视频 30 秒内相同内容拒绝。
 - 视频必须存在且 `COMPLETED`。
@@ -344,7 +350,7 @@ DELETE /api/admin/danmaku/{danmakuId}
 POST /api/admin/danmaku/reports/{reportId}/handle
 ```
 
-- 管理端删除将 `status` 置 `HIDDEN` 或 `is_deleted=1`，记录操作时间/操作人（P1 可加审计表）。
+- 管理端删除将 `status` 置 `REJECTED` 或 `is_deleted=1`，记录操作时间/操作人（P1 可加审计表）。
 - MVP 不实现后台页面。
 
 ### 6.6 错误码规划
@@ -511,7 +517,7 @@ interface DanmakuSettings {
 - 重复：同用户同视频 30 秒内相同内容拒绝。
 - 权限：发送/删除/举报必须登录；删除仅本人；管理员接口 P1 增加角色校验。
 - 数据：公开查询不返回用户敏感字段；不记录 Token、密码、IP 到响应。
-- 审核：所有新弹幕默认 `VISIBLE`；管理员隐藏使用 `HIDDEN`；逻辑删除保留数据。
+- 审核：所有新弹幕默认 `NORMAL`；管理员隐藏使用 `REJECTED`；逻辑删除保留数据。
 - 举报：同一用户对同一弹幕唯一，防重复刷举报。
 
 ## 9. 兼容性
@@ -528,7 +534,7 @@ interface DanmakuSettings {
 
 - 查询：
   - 时间窗口边界、排序稳定；
-  - 只返回 `VISIBLE` 且未删除；
+  - 只返回 `NORMAL` 且未删除；
   - 视频不存在/未完成处理返回 404；
   - `fromMs`、`toMs`、`limit` 非法返回 400。
 - 发送：

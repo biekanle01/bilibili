@@ -43,6 +43,8 @@ app:
     issuer: ${JWT_ISSUER:bilibili-backend}
   security:
     bcrypt-strength: ${BCRYPT_STRENGTH:10}
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*}
   profile:
     avatar:
       max-size-bytes: ${PROFILE_AVATAR_MAX_SIZE_BYTES:5242880}
@@ -50,6 +52,15 @@ app:
     max-size-bytes: ${VIDEO_UPLOAD_MAX_SIZE_BYTES:104857600}
     url-expire-seconds: ${VIDEO_UPLOAD_URL_EXPIRE_SECONDS:900}
     task-expire-seconds: ${VIDEO_UPLOAD_TASK_EXPIRE_SECONDS:3600}
+  danmaku:
+    max-content-length: ${DANMAKU_MAX_CONTENT_LENGTH:100}
+    min-interval-ms: ${DANMAKU_MIN_INTERVAL_MS:1000}
+    rate-window-seconds: ${DANMAKU_RATE_WINDOW_SECONDS:300}
+    max-per-window: ${DANMAKU_MAX_PER_WINDOW:20}
+    duplicate-window-seconds: ${DANMAKU_DUPLICATE_WINDOW_SECONDS:30}
+    default-query-window-ms: ${DANMAKU_DEFAULT_QUERY_WINDOW_MS:30000}
+    max-query-window-ms: ${DANMAKU_MAX_QUERY_WINDOW_MS:60000}
+    max-query-limit: ${DANMAKU_MAX_QUERY_LIMIT:500}
   processing:
     enabled: ${VIDEO_PROCESSING_ENABLED:true}
     ffmpeg-path: ${VIDEO_FFMPEG_PATH:ffmpeg}

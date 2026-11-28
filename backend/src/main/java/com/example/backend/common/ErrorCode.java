@@ -10,14 +10,17 @@ public enum ErrorCode {
     SUCCESS(0, "ok", HttpStatus.OK),
     BAD_REQUEST(40001, "参数错误", HttpStatus.BAD_REQUEST),
     NICKNAME_SENSITIVE(40002, "昵称包含敏感词", HttpStatus.BAD_REQUEST),
+    CONTENT_SENSITIVE(40003, "内容包含敏感词", HttpStatus.BAD_REQUEST),
     UNAUTHORIZED(40101, "未登录或登录已过期", HttpStatus.UNAUTHORIZED),
     FORBIDDEN(40301, "无权操作", HttpStatus.FORBIDDEN),
     NOT_FOUND(40401, "资源不存在", HttpStatus.NOT_FOUND),
     CONFLICT(40901, "数据已存在", HttpStatus.CONFLICT),
     NICKNAME_TAKEN(40902, "昵称已被占用", HttpStatus.CONFLICT),
     PROFILE_VERSION_CONFLICT(40903, "资料版本冲突，请刷新后重试", HttpStatus.CONFLICT),
+    DUPLICATE_REPORT(40904, "请勿重复举报同一条弹幕", HttpStatus.CONFLICT),
     AVATAR_TOO_LARGE(41301, "头像文件超过 5 MB", HttpStatus.PAYLOAD_TOO_LARGE),
     AVATAR_TYPE_UNSUPPORTED(41501, "头像仅支持 JPG、PNG、WebP 格式", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+    TOO_MANY_REQUESTS(42901, "发送过于频繁，请稍后再试", HttpStatus.TOO_MANY_REQUESTS),
     INTERNAL_ERROR(50000, "服务器异常", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final int code;
