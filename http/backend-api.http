@@ -1,0 +1,21 @@
+### 变量
+@baseUrl = http://localhost:8080
+@api = {{baseUrl}}/api
+
+### 1. 分页查询视频列表（第 1 页，每页 8 条）
+GET {{api}}/videos?page=1&size=8
+
+### 2. 分页查询视频列表（第 2 页）
+GET {{api}}/videos?page=2&size=8
+
+### 3. 视频详情（id=1）
+GET {{api}}/videos/1
+
+### 4. 播放量自增（id=1）
+POST {{api}}/videos/1/play
+
+### 5. 参数校验失败（page=0，预期 400）
+GET {{api}}/videos?page=0&size=8
+
+### 6. 视频不存在（id=999999，预期 404）
+GET {{api}}/videos/999999

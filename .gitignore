@@ -19,8 +19,6 @@ Thumbs.db
 *.iml
 
 # 文档与本地验收文件
-docs/
-http/
 frontend/README.md
 
 # 本地媒体素材
