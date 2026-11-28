@@ -5,6 +5,8 @@ import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import ProfilePage from '@/pages/ProfilePage'
+import SearchPage from '@/pages/SearchPage'
+import UploadPage from '@/pages/UploadPage'
 import VideoDetailPage from '@/pages/VideoDetailPage'
 
 export const router = createBrowserRouter([
@@ -14,9 +16,11 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: 'video/:id', element: <VideoDetailPage /> },
+      { path: 'search', element: <SearchPage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'favorites', element: <FavoritesPage /> },
+      { path: 'upload', element: <UploadPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

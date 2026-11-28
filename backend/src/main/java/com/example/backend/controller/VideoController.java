@@ -37,7 +37,7 @@ public class VideoController {
     @Operation(operationId = "listVideos", summary = "分页查询视频列表")
     public ApiResponse<PageResult<VideoListItemVO>> listVideos(
             @Valid @ParameterObject @ModelAttribute VideoPageQuery query) {
-        return ApiResponse.ok(videoService.pageVideos(query.getPage(), query.getSize()));
+        return ApiResponse.ok(videoService.pageVideos(query));
     }
 
     @GetMapping("/{id}")

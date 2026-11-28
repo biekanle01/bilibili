@@ -14,4 +14,13 @@ export type ListVideosParams = {
    * @maximum 50
    */
   size?: number;
+  /**
+   * @minLength 0
+   * @maxLength 100
+   */
+  keyword?: string;
+  /** @exclusiveMinimum 0 */
+  categoryId?: number;
+  /** @pattern recommend|latest|most_played */
+  sort?: string;
 };

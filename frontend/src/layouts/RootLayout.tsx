@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
+import SearchBar from '@/components/layout/SearchBar'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -18,9 +19,10 @@ export default function RootLayout() {
             </span>
             <span className="text-lg font-semibold tracking-wide">哔哩哔哩</span>
           </Link>
-          <span className="text-xs text-muted-foreground">视频浏览与播放 · MVP</span>
+          <span className="hidden text-xs text-muted-foreground md:inline">视频浏览与播放 · MVP</span>
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            <SearchBar />
             {status === 'RESTORING' ? (
               <div className="h-8 w-28 animate-pulse bg-muted" aria-hidden="true" />
             ) : null}
@@ -56,6 +58,12 @@ export default function RootLayout() {
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 </summary>
                 <div className="absolute top-full right-0 z-20 mt-2 w-32 border border-border bg-popover p-1">
+                  <Link
+                    to="/upload"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    投稿
+                  </Link>
                   <Link
                     to="/favorites"
                     className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"

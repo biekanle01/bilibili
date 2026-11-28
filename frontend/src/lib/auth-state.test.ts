@@ -106,4 +106,10 @@ describe('isProtectedAuthUrl', () => {
     expect(isProtectedAuthUrl('/videos/1/favorite')).toBe(false)
     expect(isProtectedAuthUrl('/videos/1/favorite', 'GET')).toBe(false)
   })
+
+  it('视频上传接口 401 触发清理', () => {
+    expect(isProtectedAuthUrl('/videos/upload/init', 'POST')).toBe(true)
+    expect(isProtectedAuthUrl('/videos/upload/complete', 'POST')).toBe(true)
+    expect(isProtectedAuthUrl('/videos/upload/abc', 'DELETE')).toBe(true)
+  })
 })

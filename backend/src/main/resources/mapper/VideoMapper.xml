@@ -9,4 +9,39 @@
           AND is_deleted = 0
     </update>
 
+    <select id="searchVideos" resultType="com.example.backend.entity.Video">
+        SELECT id,
+               title,
+               cover_url,
+               video_url,
+               duration_sec,
+               play_count,
+               up_name,
+               category_id,
+               description,
+               created_at,
+               is_deleted
+        FROM video
+        WHERE is_deleted = 0
+        <if test="keyword != null and keyword != ''">
+            AND (title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
+                OR description LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
+                OR up_name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/')
+        </if>
+        <if test="categoryId != null">
+            AND category_id = #{categoryId}
+        </if>
+        <choose>
+            <when test="sort == 'most_played'">
+                ORDER BY play_count DESC, id DESC
+            </when>
+            <when test="sort == 'recommend'">
+                ORDER BY created_at DESC, id DESC
+            </when>
+            <otherwise>
+                ORDER BY created_at DESC, id DESC
+            </otherwise>
+        </choose>
+    </select>
+
 </mapper>

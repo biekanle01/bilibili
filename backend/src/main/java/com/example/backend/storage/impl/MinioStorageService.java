@@ -7,6 +7,7 @@ import com.example.backend.storage.StorageService;
 import com.example.backend.storage.StoredObject;
 import io.minio.BucketExistsArgs;
 import io.minio.GetObjectArgs;
+import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
@@ -16,6 +17,7 @@ import io.minio.StatObjectArgs;
 import io.minio.errors.ErrorResponseException;
 import io.minio.errors.MinioException;
 import io.minio.errors.ServerException;
+import io.minio.http.Method;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 基于 MinIO 的存储实现，统一封装超时重试与错误映射。
@@ -154,6 +157,40 @@ public class MinioStorageService implements StorageService {
                 ? baseUrl.substring(0, baseUrl.length() - 1)
                 : baseUrl;
         return normalizedBaseUrl + "/" + properties.getBucket() + "/" + objectKey;
+    }
+
+    @Override
+    public String presignedPutUrl(String objectKey, String contentType, int expireSeconds) {
+        normalizeContentType(contentType);
+        if (expireSeconds <= 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "预签名有效期必须大于 0 秒");
+        }
+        return execute("presign-put", objectKey, () -> minioClient.getPresignedObjectUrl(
+                GetPresignedObjectUrlArgs.builder()
+                        .method(Method.PUT)
+                        .bucket(properties.getBucket())
+                        .object(objectKey)
+                        .expiry(expireSeconds, TimeUnit.SECONDS)
+                        .build()));
+    }
+
+    @Override
+    public StoredObject stat(String objectKey) {
+        return execute("stat", objectKey, () -> {
+            try {
+                var response = minioClient.statObject(StatObjectArgs.builder()
+                        .bucket(properties.getBucket())
+                        .object(objectKey)
+                        .build());
+                return new StoredObject(objectKey, publicUrl(objectKey),
+                        response.size(), response.contentType());
+            } catch (ErrorResponseException exception) {
+                if (isNotFound(exception)) {
+                    throw new BusinessException(ErrorCode.NOT_FOUND, "对象不存在：" + objectKey);
+                }
+                throw exception;
+            }
+        });
     }
 
     private String normalizeContentType(String contentType) {

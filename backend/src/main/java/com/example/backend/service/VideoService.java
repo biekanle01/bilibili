@@ -1,5 +1,6 @@
 package com.example.backend.service;
 
+import com.example.backend.dto.VideoPageQuery;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoDetailVO;
 import com.example.backend.vo.VideoListItemVO;
@@ -10,9 +11,9 @@ import com.example.backend.vo.VideoListItemVO;
 public interface VideoService {
 
     /**
-     * 分页查询视频列表，按创建时间倒序。
+     * 分页查询视频列表，支持关键词搜索、分类筛选与排序。
      */
-    PageResult<VideoListItemVO> pageVideos(int page, int size);
+    PageResult<VideoListItemVO> pageVideos(VideoPageQuery query);
 
     /**
      * 查询视频详情，不存在或已删除时抛出 40401 业务异常。

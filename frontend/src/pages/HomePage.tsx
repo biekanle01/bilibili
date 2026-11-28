@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertCircle, RotateCcw } from 'lucide-react'
+import { useListVideoCategories } from '@/api/generated/category/category'
 import { useListVideos } from '@/api/generated/video/video'
 import VideoCard from '@/components/video/VideoCard'
 import VideoGridSkeleton from '@/components/video/VideoGridSkeleton'
+import CategoryNav from '@/components/video/CategoryNav'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -25,8 +27,12 @@ function parsePage(value: string | null): number {
 
 export default function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const page = parsePage(searchParams.get('page'))
   const { data, isPending, isError, error, refetch } = useListVideos({ page, size: PAGE_SIZE })
+  const { data: categories = [] } = useListVideoCategories({
+    query: { staleTime: 5 * 60_000 },
+  })
 
   const total = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -54,6 +60,13 @@ export default function HomePage() {
         <h1 className="text-xl font-semibold">推荐视频</h1>
         <span className="text-xs text-muted-foreground">共 {total} 个视频</span>
       </div>
+
+      <CategoryNav
+        categories={categories}
+        onSelect={(categoryId) =>
+          navigate(categoryId === undefined ? '/' : `/search?categoryId=${categoryId}`)
+        }
+      />
 
       {isPending ? <VideoGridSkeleton /> : null}
 

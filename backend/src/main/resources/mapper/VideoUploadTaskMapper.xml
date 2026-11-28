@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.VideoUploadTaskMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.example.backend.entity.VideoUploadTask">
+        <id column="id" property="id" />
+        <result column="upload_id" property="uploadId" />
+        <result column="user_id" property="userId" />
+        <result column="object_key" property="objectKey" />
+        <result column="original_filename" property="originalFilename" />
+        <result column="content_type" property="contentType" />
+        <result column="declared_size" property="declaredSize" />
+        <result column="status" property="status" />
+        <result column="video_id" property="videoId" />
+        <result column="expires_at" property="expiresAt" />
+        <result column="created_at" property="createdAt" />
+        <result column="updated_at" property="updatedAt" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, upload_id, user_id, object_key, original_filename, content_type, declared_size, status, video_id, expires_at, created_at, updated_at
+    </sql>
+
+    <select id="selectByUploadIdForUpdate" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM video_upload_task
+        WHERE upload_id = #{uploadId}
+        FOR UPDATE
+    </select>
+
+    <update id="markExpired">
+        UPDATE video_upload_task
+        SET status = 'EXPIRED'
+        WHERE upload_id = #{uploadId}
+          AND status = 'PENDING'
+    </update>
+
+    <select id="selectExpiredPending" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM video_upload_task
+        WHERE status = 'PENDING'
+          AND expires_at &lt; #{now}
+        ORDER BY expires_at ASC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

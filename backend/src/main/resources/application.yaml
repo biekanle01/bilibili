@@ -46,6 +46,10 @@ app:
   profile:
     avatar:
       max-size-bytes: ${PROFILE_AVATAR_MAX_SIZE_BYTES:5242880}
+  upload:
+    max-size-bytes: ${VIDEO_UPLOAD_MAX_SIZE_BYTES:104857600}
+    url-expire-seconds: ${VIDEO_UPLOAD_URL_EXPIRE_SECONDS:900}
+    task-expire-seconds: ${VIDEO_UPLOAD_TASK_EXPIRE_SECONDS:3600}
 
 logging:
   level:

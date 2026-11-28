@@ -42,4 +42,14 @@ public interface StorageService {
      * 生成公开访问地址。
      */
     String publicUrl(String objectKey);
+
+    /**
+     * 生成有时效限制的预签名 PUT 上传地址。
+     */
+    String presignedPutUrl(String objectKey, String contentType, int expireSeconds);
+
+    /**
+     * 读取对象元信息；对象不存在或存储异常时抛出业务异常。
+     */
+    StoredObject stat(String objectKey);
 }

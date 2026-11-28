@@ -45,7 +45,7 @@ npm run api:generate # Orval from http://localhost:8080/v3/api-docs (backend mus
 
 - Java: 4-space indent, `PascalCase` classes, `camelCase` methods/fields, records for DTO/VO, constructor injection via `@RequiredArgsConstructor`. DB tables/columns are `snake_case`; API IDs are returned as strings.
 - TypeScript/React: 2-space indent, function components (`PascalCase` files), `camelCase` helpers, `@/` path alias, `cn()` for class names.
-- Do not modify applied Flyway migrations; add the next version (currently `V8`).
+- Do not modify applied Flyway migrations; add the next version (currently `V10`).
 - Do not hand-edit `frontend/src/api/generated/`; regenerate with Orval.
 - Use existing `ApiResponse` (`{code,message,data}`) and `ErrorCode`; `code = 0` means success.
 
@@ -71,6 +71,6 @@ npm run api:generate # Orval from http://localhost:8080/v3/api-docs (backend mus
 
 ## Security & Configuration
 
-- `JWT_SECRET` is mandatory; sensible defaults exist for MySQL (`root/root`) and MinIO (`bilibili/bilibili123456`).
-- Public endpoints: auth, video GET, play POST, comment GET, like/favorite-status GET, OpenAPI. Everything else requires Bearer JWT (including favorite writes and `/api/users/me/favorites`).
+- sensible defaults exist for MySQL (`root/root`) and MinIO (`bilibili/bilibili123456`).
+- Public endpoints: auth, video GET (search/filter), category GET, play POST, comment GET, like/favorite-status GET, OpenAPI. Everything else requires Bearer JWT (favorite writes, `/api/users/me/favorites`, and all video upload endpoints).
 - Never log passwords, tokens, or secrets; keep responses free of stack traces and DB errors.

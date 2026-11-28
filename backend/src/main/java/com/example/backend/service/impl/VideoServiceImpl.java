@@ -1,11 +1,11 @@
 package com.example.backend.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.dto.VideoPageQuery;
 import com.example.backend.entity.Video;
+import com.example.backend.mapper.VideoCategoryMapper;
 import com.example.backend.mapper.VideoMapper;
 import com.example.backend.service.VideoService;
 import com.example.backend.vo.PageResult;
@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 视频业务实现。
@@ -25,20 +26,29 @@ import java.util.List;
 public class VideoServiceImpl implements VideoService {
 
     private static final String VIDEO_NOT_FOUND = "视频不存在或已删除";
+    private static final String CATEGORY_NOT_FOUND = "分类不存在";
+    private static final String SORT_UNSUPPORTED = "sort 仅支持 recommend、latest、most_played";
+    private static final Set<String> SUPPORTED_SORTS = Set.of("recommend", "latest", "most_played");
 
     private final VideoMapper videoMapper;
+    private final VideoCategoryMapper categoryMapper;
 
     @Override
-    public PageResult<VideoListItemVO> pageVideos(int page, int size) {
-        Page<Video> pageRequest = new Page<>(page, size);
-        LambdaQueryWrapper<Video> query = Wrappers.<Video>lambdaQuery()
-                .orderByDesc(Video::getCreatedAt)
-                .orderByDesc(Video::getId);
-        Page<Video> result = videoMapper.selectPage(pageRequest, query);
+    public PageResult<VideoListItemVO> pageVideos(VideoPageQuery query) {
+        Long categoryId = query.getCategoryId();
+        if (categoryId != null && categoryMapper.selectById(categoryId) == null) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, CATEGORY_NOT_FOUND);
+        }
+        String keyword = query.normalizedKeyword();
+        String escapedKeyword = keyword == null ? null : escapeLike(keyword);
+        String sort = normalizeSort(query.normalizedSort());
+
+        Page<Video> result = videoMapper.searchVideos(
+                new Page<>(query.getPage(), query.getSize()), escapedKeyword, categoryId, sort);
         List<VideoListItemVO> list = result.getRecords().stream()
                 .map(this::toListItem)
                 .toList();
-        boolean hasMore = (long) page * size < result.getTotal();
+        boolean hasMore = (long) query.getPage() * query.getSize() < result.getTotal();
         return new PageResult<>(list, result.getCurrent(), result.getSize(), result.getTotal(), hasMore);
     }
 
@@ -63,6 +73,22 @@ public class VideoServiceImpl implements VideoService {
             throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);
         }
         return video.getPlayCount();
+    }
+
+    /**
+     * 转义 LIKE 通配符，使用 '/' 作为转义符，避免用户输入被当作通配符。
+     */
+    private String escapeLike(String value) {
+        return value.replace("/", "//")
+                .replace("%", "/%")
+                .replace("_", "/_");
+    }
+
+    private String normalizeSort(String sort) {
+        if (!SUPPORTED_SORTS.contains(sort)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, SORT_UNSUPPORTED);
+        }
+        return sort;
     }
 
     private VideoListItemVO toListItem(Video video) {

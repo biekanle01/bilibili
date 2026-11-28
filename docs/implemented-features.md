@@ -23,6 +23,8 @@
 | F-06 | 个人资料管理 | 已完成 | 资料页、头像裁剪上传（JPG/PNG/WebP、5MB、进度/重试）、昵称 2–16 唯一校验与防抖自动保存、响应式布局 |
 | F-07 | 视频点赞 | 已完成 | 登录后点赞/取消点赞（幂等）、点赞数展示、当前用户点赞状态查询、匿名只读状态、视频不存在拦截 |
 | F-08 | 视频收藏 | 已完成 | 登录后收藏/取消收藏（幂等、恢复原记录）、收藏数展示、匿名只读状态、我的收藏分页列表、Header 入口 |
+| F-09 | 视频搜索与分类筛选 | 已完成 | 关键词搜索（标题/简介/UP 主）、分类筛选、组合查询、三种排序、URL 状态同步、Header 搜索框、首页分类导航 |
+| F-10 | 视频上传 | 已完成 | 登录投稿、MP4 校验、MinIO 预签名直传、真实进度、确认发布、取消与过期清理、发布后跳转详情 |
 
 ---
 
@@ -41,7 +43,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/videos?page=1&size=12` | 分页列表，按创建时间倒序；`size` 范围 1–50 |
+| GET | `/api/videos?page=1&size=12&keyword=&categoryId=&sort=` | 分页列表；支持关键词搜索、分类筛选与排序；`size` 范围 1–50 |
 | GET | `/api/videos/{id}` | 视频详情；不存在或已删除返回 404 / `40401` |
 | POST | `/api/videos/{id}/play` | 播放量原子 +1，返回最新值 |
 
@@ -62,7 +64,8 @@
 - 桶 `bilibili-media`：匿名只读（GetObject），写入/删除/列举需凭据。
 - 视频对象键 `videos/{id}.mp4`，封面对象键 `covers/{id}`（类型由 `Content-Type` 决定）。
 - 公开直链：`{MINIO_PUBLIC_BASE_URL}/bilibili-media/{objectKey}`，永久有效，支持 Range 请求。
-- 存储客户端封装：上传、公开地址、删除（幂等）、存在性校验、超时与瞬时错误重试（最多 3 次）。
+- 存储客户端封装：上传、公开地址、删除（幂等）、存在性校验、对象元信息读取（`stat`）、预签名 PUT 地址生成、超时与瞬时错误重试（最多 3 次）。
+- 投稿视频对象键 `videos/uploads/{userId}/{uploadId}.mp4`，由后端生成，前端无法指定；与既有 `videos/{id}.mp4` 公开访问方式兼容。
 - 迁移任务：本地素材 → MinIO → `V3` 更新数据库 URL；24 个对象全部校验通过后才更新数据库。
 
 ### 3.2 配置项
@@ -147,14 +150,18 @@
 | `V6__add_user_profile_fields.sql` | `nickname_normalized` 唯一索引、乐观锁 `version`、历史重名兜底 |
 | `V7__create_video_like_table.sql` | `video_like` 表、`(video_id, user_id)` 唯一索引、点赞数索引 |
 | `V8__create_video_favorite_table.sql` | `video_favorite` 表、`(user_id, video_id)` 唯一索引、收藏列表与收藏数索引 |
+| `V9__create_video_category_and_video_category_id.sql` | `video_category` 表、`video.category_id`、分类/播放量排序索引、初始分类数据 |
+| `V10__create_video_upload_task_table.sql` | `video_upload_task` 表、上传任务状态与清理索引 |
 
 数据表：
 
-- `video`：视频内容、播放量、逻辑删除。
+- `video`：视频内容、播放量、分类 ID、逻辑删除。
 - `app_user`：用户名、规范化用户名、BCrypt 哈希、昵称、头像、时间、逻辑删除。
 - `video_comment`：视频 ID、作者 ID、内容、创建时间、逻辑删除。
 - `video_like`：视频 ID、用户 ID、首次点赞时间；`(video_id, user_id)` 唯一，取消点赞置 `is_deleted = 1`。
 - `video_favorite`：用户 ID、视频 ID、收藏时间；`(user_id, video_id)` 唯一，取消收藏置 `is_deleted = 1`，再次收藏恢复原记录并刷新收藏时间。
+- `video_category`：分类名称（唯一）、排序权重、时间、逻辑删除；视频通过 `video.category_id` 归属分类。
+- `video_upload_task`：上传 ID（唯一）、用户、对象 Key（唯一）、文件名、MIME、声明大小、状态、视频 ID、过期时间。
 
 统一约定：
 
@@ -199,8 +206,8 @@
 | `JWT_ISSUER` | 默认 `bilibili-backend` |
 | `BCRYPT_STRENGTH` | 默认 `10`，范围 4–31 |
 | CORS | 允许 `http://localhost:5173`，`Authorization` 头已放行 |
-| 公开接口 | 登录、注册、视频 GET、播放量 POST、评论 GET、点赞/收藏状态 GET、OpenAPI |
-| 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE、收藏 POST/DELETE、我的收藏 GET |
+| 公开接口 | 登录、注册、视频 GET（含搜索/筛选）、分类 GET、播放量 POST、评论 GET、点赞/收藏状态 GET、OpenAPI |
+| 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE、收藏 POST/DELETE、我的收藏 GET、视频上传 init/complete/cancel |
 | Token 存储 | `localStorage`，存在 XSS 窃取风险；已约束不使用 `dangerouslySetInnerHTML` |
 
 ---
@@ -210,7 +217,7 @@
 - 后端分层：`controller` / `service` / `mapper` / `entity` / `dto` / `vo` / `common` / `config` / `security`。
 - 前端：`pages` / `components` / `contexts` / `lib` / `api/generated`。
 - OpenAPI：`/v3/api-docs`、`/swagger-ui.html`，声明 `bearerAuth`。
-- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
+- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite`、`category`、`upload` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
 - Axios：统一实例，请求自动携带 Bearer Token，响应统一解包 `data`。
 
 ---
@@ -240,7 +247,7 @@ npm run api:generate
 
 说明：
 
-- Flyway 启动时自动执行 V1–V8。
+- Flyway 启动时自动执行 V1–V10。
 - 接口验证使用 `http/backend-api.http`（IDEA HTTP Client），包含视频、账号、评论请求。
 - 数据库可用 IDEA Database 面板 `bilibili@localhost` 查看。
 
@@ -251,12 +258,12 @@ npm run api:generate
 | 范围 | 命令 | 当前结果 |
 |---|---|---|
 | 后端单元测试 | `mvn test`（后端目录） | 全部通过 |
-| 前端单元测试 | `npm run test`（前端目录） | 71 个用例通过 |
+| 前端单元测试 | `npm run test`（前端目录） | 96 个用例通过 |
 | 前端构建 | `npm run build` | 通过 |
-| 浏览器联调 | 首页 → 详情 → 播放；注册/登录/刷新保持；评论发表/删除；资料页头像与昵称；详情页点赞/收藏；我的收藏页与 Header 入口 | 已通过 |
+| 浏览器联调 | 首页分类筛选；Header 搜索/排序/前进后退；详情页点赞/收藏；我的收藏；登录后投稿并真实上传 MP4、自动跳转详情 | 已通过 |
 
-后端测试覆盖：视频分页/详情/播放量、MinIO 上传/重试/存在性、注册/登录/JWT/过滤器、评论列表/发表/删除权限、资料昵称规则/唯一性/敏感词/乐观锁、头像格式/大小/存储失败/旧头像清理、点赞幂等/匿名状态/点赞数/视频不存在、收藏幂等/匿名状态/收藏数/视频不存在/收藏列表分页映射。
-前端测试覆盖：格式化函数、Token 存取、登录态状态机、401 判定（含点赞/收藏写接口）、回跳地址校验、表单校验、昵称规范化与状态机、上传校验与重试策略、收藏乐观更新与页码解析。
+后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传凭证校验、任务归属/状态/过期、对象存在与大小校验、发布幂等、取消与清理补偿。
+前端测试覆盖：格式化、Token/登录态、401 判定、回跳、表单校验、昵称状态机、上传与重试、收藏、搜索条件、视频文件格式/MIME/大小与投稿表单校验。
 
 ---
 
@@ -324,7 +331,55 @@ npm run api:generate
 - Header 用户菜单新增「我的收藏」入口；`/favorites` 未登录跳转登录并回跳，支持分页、骨架屏、空态、错误重试和取消收藏。
 - 收藏状态、收藏数量与我的收藏列表通过 TanStack Query 失效策略保持一致。
 
-## 15. 已知限制与后续可扩展
+## 15. 视频搜索与分类筛选（F-09）
+
+### 15.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/videos?keyword=&categoryId=&sort=&page=1&size=12` | 无 | 关键词搜索 + 分类筛选 + 排序 + 分页，返回现有分页结构 |
+| GET | `/api/video-categories` | 无 | 返回未删除分类，按 `sort_order ASC, id ASC` |
+
+排序参数：`recommend`（默认，发布时间倒序）、`latest`（发布时间倒序）、`most_played`（播放量倒序），均以视频 ID 倒序作为稳定次级排序。
+
+### 15.2 规则
+
+- 搜索范围：视频标题、简介、UP 主昵称；关键词 trim 后为空按普通列表处理，最长 100 字符。
+- LIKE 查询将用户输入中的 `/`、`%`、`_` 转义，并统一使用 `ESCAPE '/'`，避免通配符注入；通过 MyBatis 参数绑定防止 SQL 注入。
+- `categoryId` 必须对应未删除分类，否则返回 400 / `40001`；`sort` 仅接受三种枚举值，由参数校验拦截。
+- 搜索、筛选、排序、分页全部在数据库执行，复用单条动态 SQL；分页 count 与列表使用相同过滤条件，已删除视频与分类不参与结果。
+- 数据库索引：`(is_deleted, created_at DESC, id DESC)`、`(is_deleted, play_count DESC, id DESC)`、`(category_id, is_deleted, created_at DESC, id DESC)`。
+- 前端 Header 搜索框输入状态与已提交条件分离，按 Enter 或搜索按钮才写入 URL；清空按钮可重置输入。
+- `/search` 页面以 URL 为唯一状态源，支持关键词、分类、排序、分页的组合与浏览器前进后退恢复；条件变化自动重置页码，分页切换保留其余条件。
+- 首页分类导航与搜索结果页分类筛选均来自 `GET /api/video-categories`，前端不硬编码分类。
+- 搜索使用 TanStack Query，Query Key 包含完整查询条件；分页切换使用 `placeholderData` 防止闪烁。
+- 空结果显示空态，加载显示骨架屏，失败显示错误与重试。
+
+## 16. 视频上传（F-10）
+
+### 16.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| POST | `/api/videos/upload/init` | Bearer JWT | body `{filename, contentType, fileSize}`；返回 uploadId、预签名 PUT URL、有效期、必要请求头 |
+| POST | `/api/videos/upload/complete` | Bearer JWT | body `{uploadId, title, description, categoryId}`；校验对象后发布，返回 `{videoId, videoUrl}` |
+| DELETE | `/api/videos/upload/{uploadId}` | Bearer JWT | 取消本人上传任务，尽力删除未发布对象，幂等 |
+
+### 16.2 流程与规则
+
+- 仅支持 MP4：扩展名 `.mp4`、声明 MIME `video/mp4`、后端 `stat` 实际 `Content-Type` 以 `video/mp4` 开头。
+- 大小上限由 `APP_UPLOAD_MAX_SIZE_BYTES`（默认 100 MB）统一配置；前端通过 `VITE_VIDEO_UPLOAD_MAX_SIZE_BYTES` 对齐，后端始终二次校验。
+- 预签名 URL 有效期 `VIDEO_UPLOAD_URL_EXPIRE_SECONDS`（默认 900 秒），任务有效期 `VIDEO_UPLOAD_TASK_EXPIRE_SECONDS`（默认 3600 秒），二者独立。
+- 对象 Key 由后端生成并关联用户与上传任务；不返回任何 MinIO 永久凭据，前端只拿到有时效的预签名 URL。
+- 确认发布时校验：任务存在、归属当前用户、未取消/未过期、对象存在、实际大小与声明一致、分类有效；随后创建视频记录并标记任务 COMPLETED。
+- 任务表使用行锁 + 状态判断保证并发/重复确认只创建一条视频；重复确认返回已有视频 ID。
+- 视频记录创建失败时事务回滚，任务保持 PENDING、对象保留，可重试发布；不会产生重复视频。
+- 取消上传将任务置 CANCELLED，仅删除该任务自身对象；已完成任务拒绝取消，不误删视频。
+- 清理服务 `cleanupExpiredTasks()`：删除过期 PENDING 任务的所属对象后再标记 EXPIRED，删除失败保留任务供下次重试；**尚未配置自动定时调度**，需手动/后续任务触发。
+- 前端 `/upload` 未登录跳转登录并回跳；本地预览使用对象 URL 并在替换/卸载时释放；上传使用真实 `onUploadProgress`；支持取消、失败提示、确认失败后“重试发布”和离开页面提醒。
+- 发布成功后跳转 `/video/{id}`，新视频参与首页、搜索、分类筛选与播放。
+
+## 17. 已知限制与后续可扩展
 
 已明确不做：
 
@@ -335,7 +390,9 @@ npm run api:generate
 - 资料页扩展字段（简介、性别、生日等）。
 - 登录失败次数限制与风控。
 - 评论楼中楼、@ 提及、评论点赞、图片/富文本、评论敏感词与审核。
-- 视频上传、转码、多清晰度、搜索、推荐、弹幕。
+- 视频转码、压缩、切片、多清晰度、推荐、弹幕。
 - 点赞/收藏用户列表、通知、防刷与风控、收藏夹分组。
+- 全文检索、拼音搜索、搜索热词与搜索历史。
+- 投稿封面自定义、视频时长自动探测（当前时长记为 0）、断点续传、上传内容审核、自动定时清理任务。
 
-后续候选功能（未实现）：弹幕、搜索与分类、视频上传与转码、收藏夹分组。
+后续候选功能（未实现）：弹幕、视频转码与封面编辑、收藏夹分组、全文检索、自动清理调度。

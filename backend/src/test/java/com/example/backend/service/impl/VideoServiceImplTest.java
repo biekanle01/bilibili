@@ -1,17 +1,19 @@
 package com.example.backend.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.dto.VideoPageQuery;
 import com.example.backend.entity.Video;
+import com.example.backend.entity.VideoCategory;
+import com.example.backend.mapper.VideoCategoryMapper;
 import com.example.backend.mapper.VideoMapper;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoDetailVO;
 import com.example.backend.vo.VideoListItemVO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentMatchers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,6 +23,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +34,9 @@ class VideoServiceImplTest {
     @Mock
     private VideoMapper videoMapper;
 
+    @Mock
+    private VideoCategoryMapper categoryMapper;
+
     @InjectMocks
     private VideoServiceImpl videoService;
 
@@ -37,10 +44,9 @@ class VideoServiceImplTest {
     void pageVideos_shouldMapRecordsAndComputeHasMore() {
         Page<Video> mockPage = new Page<>(1, 12, 20);
         mockPage.setRecords(List.of(sampleVideo(1L)));
-        when(videoMapper.selectPage(ArgumentMatchers.<Page<Video>>any(),
-                ArgumentMatchers.<LambdaQueryWrapper<Video>>any())).thenReturn(mockPage);
+        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
 
-        PageResult<VideoListItemVO> result = videoService.pageVideos(1, 12);
+        PageResult<VideoListItemVO> result = videoService.pageVideos(query(1, 12));
 
         assertThat(result.list()).hasSize(1);
         assertThat(result.list().get(0).id()).isEqualTo("1");
@@ -55,13 +61,103 @@ class VideoServiceImplTest {
     void pageVideos_shouldReportNoMoreOnLastPage() {
         Page<Video> mockPage = new Page<>(2, 12, 24);
         mockPage.setRecords(List.of());
-        when(videoMapper.selectPage(ArgumentMatchers.<Page<Video>>any(),
-                ArgumentMatchers.<LambdaQueryWrapper<Video>>any())).thenReturn(mockPage);
+        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
 
-        PageResult<VideoListItemVO> result = videoService.pageVideos(2, 12);
+        PageResult<VideoListItemVO> result = videoService.pageVideos(query(2, 12));
 
         assertThat(result.list()).isEmpty();
         assertThat(result.hasMore()).isFalse();
+    }
+
+    @Test
+    void pageVideos_shouldTrimKeywordAndUseDefaultSort() {
+        Page<Video> mockPage = new Page<>(1, 12, 0);
+        mockPage.setRecords(List.of());
+        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+
+        VideoPageQuery request = query(1, 12);
+        request.setKeyword("  Java  ");
+        videoService.pageVideos(request);
+
+        ArgumentCaptor<String> keyword = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> sort = ArgumentCaptor.forClass(String.class);
+        verify(videoMapper).searchVideos(any(), keyword.capture(), any(), sort.capture());
+        assertThat(keyword.getValue()).isEqualTo("Java");
+        assertThat(sort.getValue()).isEqualTo("recommend");
+    }
+
+    @Test
+    void pageVideos_shouldTreatBlankKeywordAsNoSearch() {
+        Page<Video> mockPage = new Page<>(1, 12, 0);
+        mockPage.setRecords(List.of());
+        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+
+        VideoPageQuery request = query(1, 12);
+        request.setKeyword("   ");
+        videoService.pageVideos(request);
+
+        ArgumentCaptor<String> keyword = ArgumentCaptor.forClass(String.class);
+        verify(videoMapper).searchVideos(any(), keyword.capture(), any(), any());
+        assertThat(keyword.getValue()).isNull();
+    }
+
+    @Test
+    void pageVideos_shouldEscapeLikeWildcards() {
+        Page<Video> mockPage = new Page<>(1, 12, 0);
+        mockPage.setRecords(List.of());
+        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+
+        VideoPageQuery request = query(1, 12);
+        request.setKeyword("100%_off/");
+        videoService.pageVideos(request);
+
+        ArgumentCaptor<String> keyword = ArgumentCaptor.forClass(String.class);
+        verify(videoMapper).searchVideos(any(), keyword.capture(), any(), any());
+        assertThat(keyword.getValue()).isEqualTo("100/%/_off//");
+    }
+
+    @Test
+    void pageVideos_shouldRejectMissingCategory() {
+        when(categoryMapper.selectById(99L)).thenReturn(null);
+
+        VideoPageQuery request = query(1, 12);
+        request.setCategoryId(99L);
+
+        BusinessException exception = catchThrowableOfType(
+                () -> videoService.pageVideos(request), BusinessException.class);
+
+        assertThat(exception).isNotNull();
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+        verify(videoMapper, never()).searchVideos(any(), any(), any(), any());
+    }
+
+    @Test
+    void pageVideos_shouldPassCategoryWhenExists() {
+        when(categoryMapper.selectById(3L)).thenReturn(new VideoCategory());
+        Page<Video> mockPage = new Page<>(1, 12, 0);
+        mockPage.setRecords(List.of());
+        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+
+        VideoPageQuery request = query(1, 12);
+        request.setCategoryId(3L);
+        videoService.pageVideos(request);
+
+        ArgumentCaptor<Long> categoryId = ArgumentCaptor.forClass(Long.class);
+        verify(videoMapper).searchVideos(any(), any(), categoryId.capture(), any());
+        assertThat(categoryId.getValue()).isEqualTo(3L);
+    }
+
+    @Test
+    void pageVideos_shouldRejectUnsupportedSort() {
+        VideoPageQuery request = query(1, 12);
+        request.setSort("hot");
+
+        BusinessException exception = catchThrowableOfType(
+                () -> videoService.pageVideos(request), BusinessException.class);
+
+        assertThat(exception).isNotNull();
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+        verify(videoMapper, never()).searchVideos(any(), any(), any(), any());
     }
 
     @Test
@@ -112,6 +208,13 @@ class VideoServiceImplTest {
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
     }
 
+    private VideoPageQuery query(int page, int size) {
+        VideoPageQuery query = new VideoPageQuery();
+        query.setPage(page);
+        query.setSize(size);
+        return query;
+    }
+
     private Video sampleVideo(long id) {
         Video video = new Video();
         video.setId(id);
@@ -121,6 +224,7 @@ class VideoServiceImplTest {
         video.setDurationSec(183);
         video.setPlayCount(12345L);
         video.setUpName("测试 UP 主");
+        video.setCategoryId(1L);
         video.setDescription("测试简介");
         video.setCreatedAt(LocalDateTime.of(2026, 11, 20, 21, 30));
         video.setIsDeleted(0);
