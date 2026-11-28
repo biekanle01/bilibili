@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { List, MessageSquare, Trash2 } from 'lucide-react'
+import { List, MessageSquare, MessageSquareOff, Trash2 } from 'lucide-react'
 import type { DanmakuVO } from '@/api/generated/model'
 import { Button } from '@/components/ui/button'
 import {
@@ -53,11 +53,12 @@ export default function DanmakuControls({ comments, onDelete }: DanmakuControlsP
         variant="ghost"
         size="icon-sm"
         aria-label={settings.enabled ? '关闭弹幕' : '开启弹幕'}
+        title={settings.enabled ? '关闭弹幕' : '开启弹幕'}
         aria-pressed={settings.enabled}
         onClick={() => updateSettings({ enabled: !settings.enabled })}
         className={settings.enabled ? 'text-white hover:bg-white/15 hover:text-white' : 'text-white/50 hover:bg-white/15 hover:text-white'}
       >
-        <MessageSquare />
+        {settings.enabled ? <MessageSquare /> : <MessageSquareOff />}
       </Button>
 
       <DanmakuSettingsPopover />
