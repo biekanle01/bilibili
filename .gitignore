@@ -1,0 +1,27 @@
+# 构建产物
+backend/target/
+frontend/dist/
+
+# 依赖
+frontend/node_modules/
+
+# 日志
+*.log
+logs/
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# IDE / 工具本地配置
+.idea/
+.trae/
+*.iml
+
+# 文档与本地验收文件
+docs/
+http/
+frontend/README.md
+
+# 本地媒体素材
+assets/
