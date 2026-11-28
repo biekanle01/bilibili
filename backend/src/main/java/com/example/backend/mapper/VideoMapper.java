@@ -6,6 +6,9 @@ import com.example.backend.entity.Video;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
 /**
  * 视频数据访问层。
  */
@@ -32,4 +35,38 @@ public interface VideoMapper extends BaseMapper<Video> {
                              @Param("keyword") String keyword,
                              @Param("categoryId") Long categoryId,
                              @Param("sort") String sort);
+
+    /**
+     * 查询可处理视频：待处理，或失败但未超过最大尝试次数且已过重试间隔。
+     */
+    List<Video> selectProcessable(@Param("maxAttempts") int maxAttempts,
+                                  @Param("retryBefore") LocalDateTime retryBefore,
+                                  @Param("limit") int limit);
+
+    /**
+     * 原子领取处理任务；返回 1 表示当前线程获得处理权。
+     */
+    int claimProcessing(@Param("id") long id, @Param("maxAttempts") int maxAttempts);
+
+    /**
+     * 将超时的 PROCESSING 任务重新置为 PENDING，用于服务重启恢复。
+     */
+    int resetStaleProcessing(@Param("before") LocalDateTime before);
+
+    /**
+     * 处理成功：更新播放地址、封面、时长与元信息。
+     */
+    int markProcessingCompleted(@Param("id") long id,
+                                @Param("videoUrl") String videoUrl,
+                                @Param("coverUrl") String coverUrl,
+                                @Param("durationSec") int durationSec,
+                                @Param("width") int width,
+                                @Param("height") int height,
+                                @Param("codec") String codec,
+                                @Param("fileSize") long fileSize);
+
+    /**
+     * 处理失败：记录原因并进入 FAILED。
+     */
+    int markProcessingFailed(@Param("id") long id, @Param("error") String error);
 }

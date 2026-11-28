@@ -7,6 +7,7 @@
         SET play_count = play_count + 1
         WHERE id = #{id}
           AND is_deleted = 0
+          AND processing_status = 'COMPLETED'
     </update>
 
     <select id="searchVideos" resultType="com.example.backend.entity.Video">
@@ -23,6 +24,7 @@
                is_deleted
         FROM video
         WHERE is_deleted = 0
+          AND processing_status = 'COMPLETED'
         <if test="keyword != null and keyword != ''">
             AND (title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
                 OR description LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
@@ -43,5 +45,64 @@
             </otherwise>
         </choose>
     </select>
+
+    <select id="selectProcessable" resultType="com.example.backend.entity.Video">
+        SELECT id, processing_status, processing_attempts, processing_started_at
+        FROM video
+        WHERE is_deleted = 0
+          AND (
+            processing_status = 'PENDING'
+                OR (processing_status = 'FAILED'
+                    AND processing_attempts &lt; #{maxAttempts}
+                    AND processing_started_at &lt; #{retryBefore})
+            )
+        ORDER BY id
+        LIMIT #{limit}
+    </select>
+
+    <update id="claimProcessing">
+        UPDATE video
+        SET processing_status = 'PROCESSING',
+            processing_started_at = NOW(),
+            processing_attempts = processing_attempts + 1,
+            processing_error = NULL
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND processing_attempts &lt; #{maxAttempts}
+          AND processing_status IN ('PENDING', 'FAILED')
+    </update>
+
+    <update id="resetStaleProcessing">
+        UPDATE video
+        SET processing_status = 'PENDING',
+            processing_started_at = NULL,
+            processing_error = '处理超时，已重新排队'
+        WHERE processing_status = 'PROCESSING'
+          AND processing_started_at IS NOT NULL
+          AND processing_started_at &lt; #{before}
+    </update>
+
+    <update id="markProcessingCompleted">
+        UPDATE video
+        SET video_url = #{videoUrl},
+            cover_url = #{coverUrl},
+            duration_sec = #{durationSec},
+            width = #{width},
+            height = #{height},
+            codec = #{codec},
+            file_size = #{fileSize},
+            processing_status = 'COMPLETED',
+            processing_error = NULL,
+            processing_completed_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="markProcessingFailed">
+        UPDATE video
+        SET processing_status = 'FAILED',
+            processing_error = #{error}
+        WHERE id = #{id}
+          AND processing_status = 'PROCESSING'
+    </update>
 
 </mapper>

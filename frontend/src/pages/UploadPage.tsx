@@ -8,6 +8,7 @@ import {
   completeVideoUpload,
   initVideoUpload,
 } from '@/api/generated/upload/upload'
+import { getVideoProcessingStatus } from '@/api/generated/video/video'
 import type { UploadInitVO } from '@/api/generated/model'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -35,7 +36,14 @@ import {
   validateVideoFile,
 } from '@/lib/upload-validation'
 
-type Phase = 'idle' | 'uploading' | 'confirming' | 'confirmFailed' | 'success'
+type Phase =
+  | 'idle'
+  | 'uploading'
+  | 'confirming'
+  | 'confirmFailed'
+  | 'processing'
+  | 'processingFailed'
+  | 'success'
 
 export default function UploadPage() {
   const { status } = useAuth()
@@ -47,6 +55,7 @@ export default function UploadPage() {
   const taskActiveRef = useRef(false)
   const stageRef = useRef<'init' | 'upload' | 'confirm'>('init')
   const redirectTimerRef = useRef<number | null>(null)
+  const videoIdRef = useRef<string | null>(null)
 
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -61,7 +70,7 @@ export default function UploadPage() {
     query: { enabled: status === 'AUTHENTICATED', staleTime: 5 * 60_000 },
   })
 
-  const busy = phase === 'uploading' || phase === 'confirming'
+  const busy = phase === 'uploading' || phase === 'confirming' || phase === 'processing'
 
   useEffect(() => {
     if (status !== 'ANONYMOUS') {
@@ -172,11 +181,44 @@ export default function UploadPage() {
     }
     taskActiveRef.current = false
     uploadIdRef.current = null
-    setPhase('success')
+    videoIdRef.current = result.videoId
     setProgress(100)
-    redirectTimerRef.current = window.setTimeout(() => {
-      navigate(`/video/${result.videoId}`, { replace: true })
-    }, 800)
+    setPhase('processing')
+    await pollProcessing(result.videoId)
+  }
+
+  const pollProcessing = async (videoId: string) => {
+    const startedAt = Date.now()
+    const poll = async (): Promise<void> => {
+      try {
+        const status = await getVideoProcessingStatus(Number(videoId))
+        if (status.status === 'COMPLETED') {
+          setPhase('success')
+          navigate(`/video/${videoId}`, { replace: true })
+          return
+        }
+        if (status.status === 'FAILED') {
+          setPhase('processingFailed')
+          setError(status.error ?? '视频处理失败，系统将自动重试')
+          return
+        }
+      } catch (requestError) {
+        if (Date.now() - startedAt > 180_000) {
+          setPhase('processingFailed')
+          handleApiError(requestError, '查询视频处理状态失败')
+          return
+        }
+      }
+      if (Date.now() - startedAt > 180_000) {
+        setPhase('processingFailed')
+        setError('视频处理时间较长，请稍后刷新页面查看结果')
+        return
+      }
+      redirectTimerRef.current = window.setTimeout(() => {
+        void poll()
+      }, 1500)
+    }
+    await poll()
   }
 
   const startUpload = async () => {
@@ -298,8 +340,15 @@ export default function UploadPage() {
       {phase === 'success' ? (
         <Alert>
           <CheckCircle2 />
-          <AlertTitle>上传成功</AlertTitle>
-          <AlertDescription>视频已发布，正在跳转到详情页…</AlertDescription>
+          <AlertTitle>处理完成</AlertTitle>
+          <AlertDescription>视频已转码并发布，正在跳转到详情页…</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {phase === 'processing' ? (
+        <Alert>
+          <AlertTitle>视频已上传，正在处理</AlertTitle>
+          <AlertDescription>后台正在转码并生成封面，完成后会自动跳转到详情页。</AlertDescription>
         </Alert>
       ) : null}
 
@@ -338,9 +387,11 @@ export default function UploadPage() {
             <div className="flex flex-col gap-1">
               <Progress value={progress} aria-label="上传进度" />
               <span className="text-xs text-muted-foreground">
-                {phase === 'confirming'
-                  ? '文件已上传，正在发布视频…'
-                  : `上传进度 ${progress}%`}
+                {phase === 'processing'
+                  ? '视频已上传，正在后台转码并生成封面…'
+                  : phase === 'confirming'
+                    ? '文件已上传，正在发布视频…'
+                    : `上传进度 ${progress}%`}
               </span>
             </div>
           ) : null}
@@ -408,16 +459,39 @@ export default function UploadPage() {
       </Card>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" disabled={busy || phase === 'success'} onClick={() => void startUpload()}>
+        <Button
+          type="button"
+          disabled={busy || phase === 'success' || phase === 'processingFailed'}
+          onClick={() => void startUpload()}
+        >
           <Upload data-icon="inline-start" />
-          {phase === 'uploading' ? '上传中…' : phase === 'confirming' ? '发布中…' : '开始上传'}
+          {phase === 'uploading'
+            ? '上传中…'
+            : phase === 'confirming'
+              ? '发布中…'
+              : phase === 'processing'
+                ? '处理中…'
+                : '开始上传'}
         </Button>
         {phase === 'confirmFailed' ? (
           <Button type="button" variant="outline" disabled={busy} onClick={() => void retryPublish()}>
             重试发布
           </Button>
         ) : null}
-        {busy || phase === 'confirmFailed' ? (
+        {phase === 'processingFailed' && videoIdRef.current ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setError(null)
+              setPhase('processing')
+              void pollProcessing(videoIdRef.current!)
+            }}
+          >
+            重新查询状态
+          </Button>
+        ) : null}
+        {phase === 'uploading' || phase === 'confirming' || phase === 'confirmFailed' ? (
           <Button type="button" variant="outline" disabled={busy} onClick={() => void cancelUpload()}>
             取消上传
           </Button>

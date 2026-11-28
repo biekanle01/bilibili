@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.VideoProcessingStatus;
 import com.example.backend.dto.CreateCommentRequest;
 import com.example.backend.entity.User;
+import com.example.backend.entity.Video;
 import com.example.backend.entity.VideoComment;
 import com.example.backend.mapper.UserMapper;
 import com.example.backend.mapper.VideoCommentMapper;
@@ -94,7 +96,9 @@ public class CommentServiceImpl implements CommentService {
     }
 
     private void requireVideo(long videoId) {
-        if (videoMapper.selectById(videoId) == null) {
+        Video video = videoMapper.selectById(videoId);
+        if (video == null
+                || !VideoProcessingStatus.COMPLETED.name().equals(video.getProcessingStatus())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);
         }
     }

@@ -7,6 +7,7 @@ import com.example.backend.vo.PageResult;
 import com.example.backend.vo.PlayCountVO;
 import com.example.backend.vo.VideoDetailVO;
 import com.example.backend.vo.VideoListItemVO;
+import com.example.backend.vo.VideoProcessingStatusVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -52,5 +53,12 @@ public class VideoController {
     public ApiResponse<PlayCountVO> incrementPlayCount(
             @PathVariable @Positive(message = "id 必须为正整数") long id) {
         return ApiResponse.ok(new PlayCountVO(videoService.incrementPlayCount(id)));
+    }
+
+    @GetMapping("/{id}/processing-status")
+    @Operation(operationId = "getVideoProcessingStatus", summary = "查询视频处理状态")
+    public ApiResponse<VideoProcessingStatusVO> getProcessingStatus(
+            @PathVariable @Positive(message = "id 必须为正整数") long id) {
+        return ApiResponse.ok(videoService.getProcessingStatus(id));
     }
 }

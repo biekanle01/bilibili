@@ -3,6 +3,7 @@ package com.example.backend.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.VideoProcessingStatus;
 import com.example.backend.dto.CreateCommentRequest;
 import com.example.backend.entity.User;
 import com.example.backend.entity.Video;
@@ -43,7 +44,7 @@ class CommentServiceImplTest {
 
     @Test
     void pageComments_shouldReturnListWithAuthorNickname() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         Page<VideoComment> mockPage = new Page<>(1, 10, 12);
         mockPage.setRecords(List.of(comment(1L, 1L, 1L, "第一条"), comment(2L, 1L, 2L, "第二条")));
         when(commentMapper.selectPage(any(), any())).thenReturn(mockPage);
@@ -61,7 +62,7 @@ class CommentServiceImplTest {
 
     @Test
     void pageComments_shouldUseFallbackNicknameWhenAuthorMissing() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         Page<VideoComment> mockPage = new Page<>(1, 10, 1);
         mockPage.setRecords(List.of(comment(1L, 1L, 99L, "内容")));
         when(commentMapper.selectPage(any(), any())).thenReturn(mockPage);
@@ -84,7 +85,7 @@ class CommentServiceImplTest {
 
     @Test
     void createComment_shouldTrimContentAndAttachAuthor() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
         java.util.concurrent.atomic.AtomicReference<VideoComment> inserted = new java.util.concurrent.atomic.AtomicReference<>();
         when(commentMapper.insert(any(VideoComment.class))).thenAnswer(invocation -> {
             VideoComment comment = invocation.getArgument(0);
@@ -112,7 +113,7 @@ class CommentServiceImplTest {
 
     @Test
     void createComment_shouldRejectBlankContent() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
 
         BusinessException exception = exceptionOf(() ->
                 commentService.createComment(1L, 1L, new CreateCommentRequest("   ")));
@@ -122,7 +123,7 @@ class CommentServiceImplTest {
 
     @Test
     void createComment_shouldRejectTooLongContent() {
-        when(videoMapper.selectById(1L)).thenReturn(new Video());
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
 
         BusinessException exception = exceptionOf(() ->
                 commentService.createComment(1L, 1L, new CreateCommentRequest("评".repeat(501))));
@@ -185,6 +186,12 @@ class CommentServiceImplTest {
         user.setNickname(nickname);
         user.setUsername(nickname);
         return user;
+    }
+
+    private Video visibleVideo() {
+        Video video = new Video();
+        video.setProcessingStatus(VideoProcessingStatus.COMPLETED.name());
+        return video;
     }
 
     private BusinessException exceptionOf(Runnable action) {

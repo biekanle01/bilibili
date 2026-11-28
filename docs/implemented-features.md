@@ -25,6 +25,7 @@
 | F-08 | 视频收藏 | 已完成 | 登录后收藏/取消收藏（幂等、恢复原记录）、收藏数展示、匿名只读状态、我的收藏分页列表、Header 入口 |
 | F-09 | 视频搜索与分类筛选 | 已完成 | 关键词搜索（标题/简介/UP 主）、分类筛选、组合查询、三种排序、URL 状态同步、Header 搜索框、首页分类导航 |
 | F-10 | 视频上传 | 已完成 | 登录投稿、MP4 校验、MinIO 预签名直传、真实进度、确认发布、取消与过期清理、发布后跳转详情 |
+| F-11 | 视频转码与处理 | 已完成 | FFprobe 元信息、H.264/AAC 标准 MP4 转码、封面生成、处理状态与失败原因、自动重试、中断恢复、转码后播放 |
 
 ---
 
@@ -46,6 +47,7 @@
 | GET | `/api/videos?page=1&size=12&keyword=&categoryId=&sort=` | 分页列表；支持关键词搜索、分类筛选与排序；`size` 范围 1–50 |
 | GET | `/api/videos/{id}` | 视频详情；不存在或已删除返回 404 / `40401` |
 | POST | `/api/videos/{id}/play` | 播放量原子 +1，返回最新值 |
+| GET | `/api/videos/{id}/processing-status` | 查询处理状态 `{status, error}`，供投稿后轮询 |
 
 ### 2.3 规则
 
@@ -66,6 +68,7 @@
 - 公开直链：`{MINIO_PUBLIC_BASE_URL}/bilibili-media/{objectKey}`，永久有效，支持 Range 请求。
 - 存储客户端封装：上传、公开地址、删除（幂等）、存在性校验、对象元信息读取（`stat`）、预签名 PUT 地址生成、超时与瞬时错误重试（最多 3 次）。
 - 投稿视频对象键 `videos/uploads/{userId}/{uploadId}.mp4`，由后端生成，前端无法指定；与既有 `videos/{id}.mp4` 公开访问方式兼容。
+- 转码播放对象 `videos/processed/{videoId}/{uuid}.mp4`，封面对象 `covers/generated/{videoId}/{uuid}.jpg`；原始上传对象不覆盖、不删除。
 - 迁移任务：本地素材 → MinIO → `V3` 更新数据库 URL；24 个对象全部校验通过后才更新数据库。
 
 ### 3.2 配置项
@@ -152,10 +155,11 @@
 | `V8__create_video_favorite_table.sql` | `video_favorite` 表、`(user_id, video_id)` 唯一索引、收藏列表与收藏数索引 |
 | `V9__create_video_category_and_video_category_id.sql` | `video_category` 表、`video.category_id`、分类/播放量排序索引、初始分类数据 |
 | `V10__create_video_upload_task_table.sql` | `video_upload_task` 表、上传任务状态与清理索引 |
+| `V11__add_video_processing_fields.sql` | `video` 处理状态、错误、尝试次数、时间、原始对象 Key、宽高/编码/文件大小与处理索引 |
 
 数据表：
 
-- `video`：视频内容、播放量、分类 ID、逻辑删除。
+- `video`：视频内容、播放量、分类 ID、处理状态与元信息、原始对象 Key、逻辑删除。
 - `app_user`：用户名、规范化用户名、BCrypt 哈希、昵称、头像、时间、逻辑删除。
 - `video_comment`：视频 ID、作者 ID、内容、创建时间、逻辑删除。
 - `video_like`：视频 ID、用户 ID、首次点赞时间；`(video_id, user_id)` 唯一，取消点赞置 `is_deleted = 1`。
@@ -247,7 +251,7 @@ npm run api:generate
 
 说明：
 
-- Flyway 启动时自动执行 V1–V10。
+- Flyway 启动时自动执行 V1–V11。
 - 接口验证使用 `http/backend-api.http`（IDEA HTTP Client），包含视频、账号、评论请求。
 - 数据库可用 IDEA Database 面板 `bilibili@localhost` 查看。
 
@@ -260,10 +264,10 @@ npm run api:generate
 | 后端单元测试 | `mvn test`（后端目录） | 全部通过 |
 | 前端单元测试 | `npm run test`（前端目录） | 96 个用例通过 |
 | 前端构建 | `npm run build` | 通过 |
-| 浏览器联调 | 首页分类筛选；Header 搜索/排序/前进后退；详情页点赞/收藏；我的收藏；登录后投稿并真实上传 MP4、自动跳转详情 | 已通过 |
+| 浏览器联调 | 投稿上传、处理状态轮询、转码后详情播放；首页分类、搜索、点赞/收藏、评论、资料 | 已通过 |
 
-后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传凭证校验、任务归属/状态/过期、对象存在与大小校验、发布幂等、取消与清理补偿。
-前端测试覆盖：格式化、Token/登录态、401 判定、回跳、表单校验、昵称状态机、上传与重试、收藏、搜索条件、视频文件格式/MIME/大小与投稿表单校验。
+后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传、处理成功/失败/中断恢复/产物清理、未完成视频不可见。
+前端测试覆盖：格式化、Token/登录态、401、回跳、表单校验、昵称、上传、收藏、搜索、视频文件与投稿表单校验。
 
 ---
 
@@ -379,7 +383,45 @@ npm run api:generate
 - 前端 `/upload` 未登录跳转登录并回跳；本地预览使用对象 URL 并在替换/卸载时释放；上传使用真实 `onUploadProgress`；支持取消、失败提示、确认失败后“重试发布”和离开页面提醒。
 - 发布成功后跳转 `/video/{id}`，新视频参与首页、搜索、分类筛选与播放。
 
-## 17. 已知限制与后续可扩展
+## 17. 视频转码与处理（F-11）
+
+### 17.1 流程
+
+1. F-10 确认发布创建视频记录，状态为 `PENDING`，保存原始对象 Key。
+2. 后台调度器原子领取任务（`PENDING`/可重试 `FAILED` → `PROCESSING`，尝试次数 +1）。
+3. 从 MinIO 下载原始对象到独立临时目录。
+4. FFprobe 读取时长、宽高、编码、大小；FFmpeg 转码为 H.264 + AAC、`faststart` 的标准 MP4，并生成 640 宽 JPEG 封面。
+5. 上传转码视频与封面到新对象 Key，更新 `video_url`、`cover_url`、`duration_sec`、宽高、编码、文件大小，状态置 `COMPLETED`。
+6. 任意步骤失败：清理本次已生成的转码/封面对象，记录 `processing_error`，状态置 `FAILED`；未超过最大尝试次数时按间隔自动重试。
+7. 处理成功后清理临时目录；重新处理成功时删除该视频旧的转码/封面对象（按 `videoId` 前缀精确匹配）。
+
+### 17.2 状态与可见性
+
+- 状态：`PENDING / PROCESSING / COMPLETED / FAILED`，记录开始/完成时间、尝试次数与失败原因。
+- 仅 `COMPLETED` 视频出现在列表、搜索、收藏列表、详情与播放中；`PENDING/PROCESSING/FAILED` 视频详情返回 404，避免误认为可播放。
+- `GET /api/videos/{id}/processing-status` 返回 `{status, error}`，投稿页据此轮询；完成后自动跳转详情。
+- 处理任务与 F-10 上传任务状态相互独立。
+
+### 17.3 FFmpeg 与配置
+
+| 配置 | 默认值 |
+|---|---|
+| `VIDEO_PROCESSING_ENABLED` | `true` |
+| `VIDEO_FFMPEG_PATH` / `VIDEO_FFPROBE_PATH` | `ffmpeg` / `ffprobe` |
+| `VIDEO_PROCESSING_TIMEOUT_SECONDS` | `600` |
+| `VIDEO_PROCESSING_MAX_CONCURRENT` | `2` |
+| `VIDEO_PROCESSING_MAX_ATTEMPTS` | `3` |
+| `VIDEO_PROCESSING_RETRY_DELAY_SECONDS` | `60` |
+| `VIDEO_PROCESSING_STALE_TIMEOUT_SECONDS` | `600` |
+| `VIDEO_PROCESSING_POLL_INTERVAL_MS` | `5000` |
+| `VIDEO_PROCESSING_WORK_DIR` | 系统临时目录 `bilibili-processing` |
+
+- 进程通过参数列表执行，不使用 shell 拼接；超时强制终止；输出日志截断记录，不暴露存储密钥。
+- 并发由固定线程池限制；任务通过条件 UPDATE 原子领取，重复领取不会重复处理。
+- 服务重启后，超过 `stale-timeout` 的 `PROCESSING` 任务自动回到 `PENDING` 继续处理。
+- 无音轨视频可正常转码；不覆盖原始上传对象，输出对象 Key 由后端生成。
+
+## 18. 已知限制与后续可扩展
 
 已明确不做：
 
@@ -390,9 +432,9 @@ npm run api:generate
 - 资料页扩展字段（简介、性别、生日等）。
 - 登录失败次数限制与风控。
 - 评论楼中楼、@ 提及、评论点赞、图片/富文本、评论敏感词与审核。
-- 视频转码、压缩、切片、多清晰度、推荐、弹幕。
+- 视频切片、HLS/DASH、多清晰度、推荐、弹幕。
 - 点赞/收藏用户列表、通知、防刷与风控、收藏夹分组。
 - 全文检索、拼音搜索、搜索热词与搜索历史。
-- 投稿封面自定义、视频时长自动探测（当前时长记为 0）、断点续传、上传内容审核、自动定时清理任务。
+- 投稿封面自定义、断点续传、上传内容审核、原始视频对象自动清理、手动重试接口。
 
-后续候选功能（未实现）：弹幕、视频转码与封面编辑、收藏夹分组、全文检索、自动清理调度。
+后续候选功能（未实现）：弹幕、HLS/多清晰度、封面编辑、收藏夹分组、全文检索、自动清理调度。

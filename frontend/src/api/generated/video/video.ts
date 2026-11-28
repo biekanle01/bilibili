@@ -28,7 +28,8 @@ import type {
   ListVideosParams,
   PageResultVideoListItemVO,
   PlayCountVO,
-  VideoDetailVO
+  VideoDetailVO,
+  VideoProcessingStatusVO
 } from '../model';
 
 import { apiMutator } from '../../../lib/axios';
@@ -290,6 +291,98 @@ export function useGetVideo<TData = Awaited<ReturnType<typeof getVideo>>, TError
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetVideoQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * @summary 查询视频处理状态
+ */
+export const getVideoProcessingStatus = (
+    id: number,
+ options?: SecondParameter<typeof apiMutator>,signal?: AbortSignal
+) => {
+
+
+      return apiMutator<VideoProcessingStatusVO>(
+      {url: `/videos/${id}/processing-status`, method: 'GET', signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetVideoProcessingStatusQueryKey = (id: number,) => {
+    return [
+    `/videos/${id}/processing-status`
+    ] as const;
+    }
+
+
+export const getGetVideoProcessingStatusQueryOptions = <TData = Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError = unknown>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVideoProcessingStatusQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVideoProcessingStatus>>> = ({ signal }) => getVideoProcessingStatus(id, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVideoProcessingStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getVideoProcessingStatus>>>
+export type GetVideoProcessingStatusQueryError = unknown
+
+
+/** @summary 查询视频处理状态 */
+export function useGetVideoProcessingStatus<TData = Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError = unknown>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVideoProcessingStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getVideoProcessingStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 查询视频处理状态 */
+export function useGetVideoProcessingStatus<TData = Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError = unknown>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVideoProcessingStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getVideoProcessingStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 查询视频处理状态 */
+export function useGetVideoProcessingStatus<TData = Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError = unknown>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 查询视频处理状态 */
+export function useGetVideoProcessingStatus<TData = Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError = unknown>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoProcessingStatus>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVideoProcessingStatusQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
