@@ -26,6 +26,8 @@ public class User {
 
     private String nickname;
 
+    private String nicknameNormalized;
+
     private String avatarUrl;
 
     private LocalDateTime createdAt;
@@ -34,4 +36,6 @@ public class User {
 
     @TableLogic
     private Integer isDeleted;
+
+    private Integer version;
 }

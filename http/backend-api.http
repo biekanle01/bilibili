@@ -95,3 +95,33 @@ Content-Type: application/json
 {
   "content": "未登录不应成功"
 }
+
+### 17. 个人资料（需登录）
+GET {{api}}/users/me/profile
+Authorization: Bearer {{token}}
+
+### 18. 昵称可用性检测（需登录）
+GET {{api}}/users/me/nickname-availability?nickname=新昵称
+Authorization: Bearer {{token}}
+
+### 19. 修改昵称（需登录，version 使用上一步返回值）
+PATCH {{api}}/users/me/profile
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "nickname": "新昵称",
+  "version": 0
+}
+
+### 20. 头像上传（需登录，version 使用资料接口返回值；file 路径按本地素材替换）
+POST {{api}}/users/me/avatar?version=0
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="avatar.png"
+Content-Type: image/png
+
+< ./assets/avatar.png
+--WebAppBoundary--

@@ -1,4 +1,5 @@
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -33,10 +34,26 @@ export default function RootLayout() {
             {status === 'AUTHENTICATED' && user ? (
               <details className="relative">
                 <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
-                  <span className="flex h-8 w-8 items-center justify-center bg-secondary text-sm font-semibold text-secondary-foreground">
-                    {user.nickname.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="max-w-32 truncate text-sm">{user.nickname}</span>
+                  <Link
+                    to="/profile"
+                    className="flex min-w-0 items-center gap-2"
+                    title="个人资料"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.nickname}
+                        className="h-8 w-8 shrink-0 object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center bg-secondary text-sm font-semibold text-secondary-foreground">
+                        {Array.from(user.nickname)[0]?.toUpperCase() ?? ''}
+                      </span>
+                    )}
+                    <span className="max-w-32 truncate text-sm">{user.nickname}</span>
+                  </Link>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 </summary>
                 <div className="absolute top-full right-0 z-20 mt-2 w-28 border border-border bg-popover p-1">
                   <button

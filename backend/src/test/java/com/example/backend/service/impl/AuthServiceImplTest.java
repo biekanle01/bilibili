@@ -2,6 +2,7 @@ package com.example.backend.service.impl;
 
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.SensitiveWordChecker;
 import com.example.backend.dto.LoginRequest;
 import com.example.backend.dto.RegisterRequest;
 import com.example.backend.entity.User;
@@ -46,7 +47,8 @@ class AuthServiceImplTest {
         jwtProperties.setIssuer("bilibili-backend");
         jwtProperties.setExpireSeconds(86400);
         jwtService = new JwtService(jwtProperties);
-        authService = new AuthServiceImpl(userMapper, passwordEncoder, jwtService, jwtProperties);
+        authService = new AuthServiceImpl(userMapper, passwordEncoder, jwtService, jwtProperties,
+                new SensitiveWordChecker());
     }
 
     @Test
@@ -73,6 +75,7 @@ class AuthServiceImplTest {
         assertThat(saved.getPasswordHash()).startsWith("$2").isNotEqualTo("abc12345");
         assertThat(passwordEncoder.matches("abc12345", saved.getPasswordHash())).isTrue();
         assertThat(saved.getNickname()).isEqualTo("Alice_01");
+        assertThat(saved.getNicknameNormalized()).isEqualTo("alice_01");
         assertThat(jwtService.parseUserId(result.token())).isEqualTo(7L);
         assertThat(result.expiresIn()).isEqualTo(86400);
         assertThat(result.user().id()).isEqualTo("7");
@@ -130,6 +133,85 @@ class AuthServiceImplTest {
                 authService.register(new RegisterRequest(username, "abc12345", null)));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+    }
+
+    @Test
+    void register_shouldTruncateDefaultNicknameTo16CodePoints() {
+        AtomicReference<User> inserted = new AtomicReference<>();
+        when(userMapper.selectCount(any())).thenReturn(0L);
+        when(userMapper.insert(any(User.class))).thenAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            user.setId(11L);
+            inserted.set(user);
+            return 1;
+        });
+        when(userMapper.selectById(11L)).thenAnswer(invocation -> inserted.get());
+
+        AuthTokenVO result = authService.register(
+                new RegisterRequest("abcdefghijklmnopqr", "abc12345", null));
+
+        assertThat(inserted.get().getNickname()).isEqualTo("abcdefghijklmnop");
+        assertThat(result.user().nickname()).isEqualTo("abcdefghijklmnop");
+    }
+
+    @Test
+    void register_shouldTrimProvidedNicknameAndStoreNormalizedValue() {
+        AtomicReference<User> inserted = new AtomicReference<>();
+        when(userMapper.selectCount(any())).thenReturn(0L);
+        when(userMapper.insert(any(User.class))).thenAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            user.setId(12L);
+            inserted.set(user);
+            return 1;
+        });
+        when(userMapper.selectById(12L)).thenAnswer(invocation -> inserted.get());
+
+        authService.register(new RegisterRequest("alice_01", "abc12345", "  ＡＢＣ  "));
+
+        assertThat(inserted.get().getNickname()).isEqualTo("ＡＢＣ");
+        assertThat(inserted.get().getNicknameNormalized()).isEqualTo("abc");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a", "abcdefghijklmnopq"})
+    void register_shouldRejectNicknameOutside2To16CodePoints(String nickname) {
+        BusinessException exception = exceptionOf(() ->
+                authService.register(new RegisterRequest("alice_01", "abc12345", nickname)));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+        verify(userMapper, never()).insert(any(User.class));
+    }
+
+    @Test
+    void register_shouldRejectSensitiveNickname() {
+        BusinessException exception = exceptionOf(() ->
+                authService.register(new RegisterRequest("alice_01", "abc12345", "BadWord")));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NICKNAME_SENSITIVE);
+        verify(userMapper, never()).insert(any(User.class));
+    }
+
+    @Test
+    void register_shouldRejectTakenNickname() {
+        when(userMapper.selectCount(any())).thenReturn(0L, 1L);
+
+        BusinessException exception = exceptionOf(() ->
+                authService.register(new RegisterRequest("alice_01", "abc12345", "爱丽丝")));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NICKNAME_TAKEN);
+        verify(userMapper, never()).insert(any(User.class));
+    }
+
+    @Test
+    void register_shouldConvertNicknameDuplicateKeyToConflict() {
+        when(userMapper.selectCount(any())).thenReturn(0L);
+        when(userMapper.insert(any(User.class)))
+                .thenThrow(new DuplicateKeyException("uk_user_nickname_normalized"));
+
+        BusinessException exception = exceptionOf(() ->
+                authService.register(new RegisterRequest("alice_01", "abc12345", "爱丽丝")));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NICKNAME_TAKEN);
     }
 
     @ParameterizedTest

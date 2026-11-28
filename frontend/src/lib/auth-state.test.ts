@@ -43,6 +43,23 @@ describe('authReducer', () => {
     expect(authenticated.status).toBe('AUTHENTICATED')
     expect(loggedOut).toEqual<AuthState>({ status: 'ANONYMOUS', user: null })
   })
+
+  it('更新当前用户资料字段', () => {
+    const authenticated = authReducer(initialAuthState, { type: 'AUTHENTICATED', user })
+    const updated = authReducer(authenticated, {
+      type: 'UPDATE_USER',
+      patch: { nickname: '新昵称', avatarUrl: 'http://localhost:9000/bilibili-media/a.webp' },
+    })
+
+    expect(updated.user).toEqual({
+      ...user,
+      nickname: '新昵称',
+      avatarUrl: 'http://localhost:9000/bilibili-media/a.webp',
+    })
+    expect(authReducer(initialAuthState, { type: 'UPDATE_USER', patch: { nickname: 'x' } })).toEqual(
+      initialAuthState,
+    )
+  })
 })
 
 describe('isProtectedAuthUrl', () => {
@@ -50,6 +67,10 @@ describe('isProtectedAuthUrl', () => {
     expect(isProtectedAuthUrl('/users/me')).toBe(true)
     expect(isProtectedAuthUrl('/api/users/me')).toBe(true)
     expect(isProtectedAuthUrl('/users/me?x=1')).toBe(true)
+    expect(isProtectedAuthUrl('/users/me/profile')).toBe(true)
+    expect(isProtectedAuthUrl('/api/users/me/profile')).toBe(true)
+    expect(isProtectedAuthUrl('/users/me/nickname-availability')).toBe(true)
+    expect(isProtectedAuthUrl('/api/users/me/avatar', 'POST')).toBe(true)
     expect(isProtectedAuthUrl('http://localhost:8080/api/users/me')).toBe(true)
   })
 

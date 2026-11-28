@@ -11,7 +11,7 @@ import { login as loginRequest, register as registerRequest } from '@/api/genera
 import type { AuthTokenVO, LoginRequest, RegisterRequest, UserVO } from '@/api/generated/model'
 import { getCurrentUser } from '@/api/generated/user/user'
 import { ApiError } from '@/lib/axios'
-import { authReducer, initialAuthState, type AuthStatus } from '@/lib/auth-state'
+import { authReducer, initialAuthState, type AuthStatus, type UserPatch } from '@/lib/auth-state'
 import { clearToken, getToken, setToken, subscribeToken } from '@/lib/auth-token'
 
 interface AuthContextValue {
@@ -20,6 +20,7 @@ interface AuthContextValue {
   login: (payload: LoginRequest) => Promise<AuthTokenVO>
   register: (payload: RegisterRequest) => Promise<AuthTokenVO>
   logout: () => void
+  updateUser: (patch: UserPatch) => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -82,6 +83,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'LOGOUT' })
   }, [])
 
+  const updateUser = useCallback((patch: UserPatch) => {
+    dispatch({ type: 'UPDATE_USER', patch })
+  }, [])
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status: state.status,
@@ -89,8 +94,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
+      updateUser,
     }),
-    [state.status, state.user, login, register, logout],
+    [state.status, state.user, login, register, logout, updateUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

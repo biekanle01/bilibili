@@ -7,11 +7,14 @@ export interface AuthState {
   user: UserVO | null
 }
 
+export type UserPatch = { nickname?: string; avatarUrl?: string | null }
+
 export type AuthAction =
   | { type: 'RESTORE_START' }
   | { type: 'RESTORE_SUCCESS'; user: UserVO }
   | { type: 'RESTORE_FAILURE' }
   | { type: 'AUTHENTICATED'; user: UserVO }
+  | { type: 'UPDATE_USER'; patch: UserPatch }
   | { type: 'LOGOUT' }
 
 export const initialAuthState: AuthState = {
@@ -29,6 +32,11 @@ export function authReducer(state: AuthState, action: AuthAction): AuthState {
       return { status: 'ANONYMOUS', user: null }
     case 'AUTHENTICATED':
       return { status: 'AUTHENTICATED', user: action.user }
+    case 'UPDATE_USER':
+      if (state.status !== 'AUTHENTICATED' || !state.user) {
+        return state
+      }
+      return { ...state, user: { ...state.user, ...action.patch } }
     case 'LOGOUT':
       return { status: 'ANONYMOUS', user: null }
     default:

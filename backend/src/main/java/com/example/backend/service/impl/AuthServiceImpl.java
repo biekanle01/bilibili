@@ -3,6 +3,8 @@ package com.example.backend.service.impl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.ProfileValidation;
+import com.example.backend.common.SensitiveWordChecker;
 import com.example.backend.dto.LoginRequest;
 import com.example.backend.dto.RegisterRequest;
 import com.example.backend.entity.User;
@@ -33,11 +35,14 @@ public class AuthServiceImpl implements AuthService {
     private static final String LOGIN_FAILED = "用户名或密码错误";
     private static final String UNAUTHORIZED_MESSAGE = "未登录或登录已过期";
     private static final String USERNAME_EXISTS = "用户名已存在";
+    private static final String NICKNAME_EXISTS = "nickname: 昵称已被占用";
+    private static final String NICKNAME_SENSITIVE = "nickname: 昵称包含敏感词";
 
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
+    private final SensitiveWordChecker sensitiveWordChecker;
 
     @Override
     @Transactional
@@ -56,11 +61,26 @@ public class AuthServiceImpl implements AuthService {
         user.setUsername(username);
         user.setUsernameNormalized(normalized);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
-        user.setNickname(resolveNickname(request.nickname(), username));
+        String nickname = resolveNickname(request.nickname(), username);
+        String nicknameNormalized = ProfileValidation.normalize(nickname);
+        if (sensitiveWordChecker.contains(nicknameNormalized)) {
+            throw new BusinessException(ErrorCode.NICKNAME_SENSITIVE, NICKNAME_SENSITIVE);
+        }
+        Long nicknameExisting = userMapper.selectCount(Wrappers.<User>lambdaQuery()
+                .eq(User::getNicknameNormalized, nicknameNormalized));
+        if (nicknameExisting != null && nicknameExisting > 0) {
+            throw new BusinessException(ErrorCode.NICKNAME_TAKEN, NICKNAME_EXISTS);
+        }
+        user.setNickname(nickname);
+        user.setNicknameNormalized(nicknameNormalized);
         user.setIsDeleted(0);
+        user.setVersion(0);
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException exception) {
+            if (isNicknameDuplicate(exception)) {
+                throw new BusinessException(ErrorCode.NICKNAME_TAKEN, NICKNAME_EXISTS);
+            }
             throw new BusinessException(ErrorCode.CONFLICT, USERNAME_EXISTS);
         }
 
@@ -110,13 +130,14 @@ public class AuthServiceImpl implements AuthService {
 
     private String resolveNickname(String rawNickname, String username) {
         if (rawNickname == null || rawNickname.isBlank()) {
-            return username;
+            return ProfileValidation.truncate(username, ProfileValidation.MAX_CODE_POINTS);
         }
-        String nickname = rawNickname.trim();
-        if (nickname.length() > 20) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "nickname: 昵称长度需为 1–20 字符");
-        }
-        return nickname;
+        return ProfileValidation.requireValidNickname(rawNickname);
+    }
+
+    private boolean isNicknameDuplicate(DuplicateKeyException exception) {
+        String message = exception.getMessage();
+        return message != null && message.contains("uk_user_nickname_normalized");
     }
 
     private String normalize(String username) {

@@ -1,4 +1,5 @@
 export * from './auth/auth';
 export * from './comment/comment';
+export * from './profile/profile';
 export * from './user/user';
 export * from './video/video';
