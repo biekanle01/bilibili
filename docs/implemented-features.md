@@ -1,0 +1,262 @@
+# 已实现功能清单
+
+| 项目 | 内容 |
+|---|---|
+| 项目 | 复刻 B 站 MVP（前后端分离） |
+| 文档类型 | 已实现功能清单（唯一项目文档） |
+| 更新日期 | 2026-11-29 |
+| 技术栈 | Spring Boot 4.2 + MyBatis-Plus + MySQL 8 + Flyway / React 19 + Vite 8 + TypeScript + TanStack Query + Orval |
+
+> 本文档只记录“已经实现并验证”的能力，不再保留需求 PRD。新增功能后直接更新本文件。
+
+---
+
+## 1. 功能总览
+
+| 编号 | 模块 | 状态 | 核心能力 |
+|---|---|---|---|
+| F-01 | 视频浏览与播放 | 已完成 | 首页分页列表、详情页、MP4 播放、播放量自增、骨架屏/空态/错误重试/404 |
+| F-02 | MinIO 媒体存储 | 已完成 | 本地 MinIO、公开只读桶、视频与封面迁移、存储客户端（上传/删除/存在性/重试） |
+| F-03 | 账号体系 | 已完成 | 注册、登录、当前用户、BCrypt、JWT 无状态鉴权、前端登录态与刷新恢复 |
+| F-04 | 视频评论 | 已完成 | 评论分页列表、登录后发表、作者删除、未登录登录回跳 |
+| F-05 | 工程基建 | 已完成 | 统一响应、全局异常、错误码、CORS、OpenAPI、Orval 生成、Flyway 迁移、单元测试 |
+
+---
+
+## 2. 视频浏览与播放（F-01）
+
+### 2.1 页面
+
+| 路由 | 能力 |
+|---|---|
+| `/` | 视频卡片网格、分页、加载骨架、空态、错误与重试 |
+| `/video/:id` | 播放器、标题、UP 主、播放量、时长、发布时间、简介、404 态 |
+| `/login` | 登录 / 注册（见 F-03） |
+| 其他任意路径 | 404 页面 |
+
+### 2.2 接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/videos?page=1&size=12` | 分页列表，按创建时间倒序；`size` 范围 1–50 |
+| GET | `/api/videos/{id}` | 视频详情；不存在或已删除返回 404 / `40401` |
+| POST | `/api/videos/{id}/play` | 播放量原子 +1，返回最新值 |
+
+### 2.3 规则
+
+- `id` 为 `BIGINT`，JSON 中统一返回字符串。
+- 逻辑删除：`is_deleted = 1` 的视频在列表与详情均不可见。
+- 播放量使用原子 SQL 自增；同一页面会话只调用一次，计数失败不阻断播放。
+- 播放量展示 ≥ 10000 时格式化为“1.2万”，时长格式 `mm:ss` / `HH:mm:ss`。
+
+---
+
+## 3. MinIO 媒体存储（F-02）
+
+### 3.1 能力
+
+- 本地 Docker 容器 `bilibili-minio`：API `9000`，控制台 `9001`。
+- 桶 `bilibili-media`：匿名只读（GetObject），写入/删除/列举需凭据。
+- 视频对象键 `videos/{id}.mp4`，封面对象键 `covers/{id}`（类型由 `Content-Type` 决定）。
+- 公开直链：`{MINIO_PUBLIC_BASE_URL}/bilibili-media/{objectKey}`，永久有效，支持 Range 请求。
+- 存储客户端封装：上传、公开地址、删除（幂等）、存在性校验、超时与瞬时错误重试（最多 3 次）。
+- 迁移任务：本地素材 → MinIO → `V3` 更新数据库 URL；24 个对象全部校验通过后才更新数据库。
+
+### 3.2 配置项
+
+| 配置 | 默认值 |
+|---|---|
+| `MINIO_ENDPOINT` | `http://localhost:9000` |
+| `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | 本地容器凭据 |
+| `MINIO_BUCKET` | `bilibili-media` |
+| `MINIO_PUBLIC_BASE_URL` | `http://localhost:9000` |
+| `MINIO_CONNECT_TIMEOUT_MS` / `MINIO_READ_TIMEOUT_MS` / `MINIO_WRITE_TIMEOUT_MS` | 5000 / 30000 / 120000 |
+| `MEDIA_MIGRATION_ENABLED` | `false` |
+
+### 3.3 边界
+
+- 不提供前台/后台上传页面。
+- 不做转码、多清晰度、HLS、预签名 URL、CDN、防盗链。
+- MinIO 不可用不阻止后端启动；存储操作失败统一返回 `50000`。
+
+---
+
+## 4. 账号体系（F-03）
+
+### 4.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| POST | `/api/auth/register` | 无 | 注册并自动登录，返回 Token + 用户信息 |
+| POST | `/api/auth/login` | 无 | 登录，返回 Token + 用户信息 |
+| GET | `/api/users/me` | Bearer JWT | 当前用户信息 |
+
+### 4.2 规则
+
+- 用户名：4–20 位，字母开头，仅字母/数字/下划线；`trim` 后转小写存入 `username_normalized`，唯一索引保证大小写不敏感唯一。
+- 密码：8–32 个可见 ASCII 字符，至少包含字母和数字；BCrypt 存储（默认成本因子 10，可配置）。
+- 重复用户名返回 409 / `40901`；用户名不存在与密码错误统一 401 / `40101`。
+- JWT：HS256、24 小时、`sub = userId`、`iss = bilibili-backend`；无状态，无刷新 Token、无黑名单。
+- `JWT_SECRET` 必须通过环境变量注入，缺失或强度不足时应用启动失败。
+- 用户逻辑删除或不存在时，当前用户接口返回 401。
+- 响应不返回 `passwordHash`、`usernameNormalized`、`isDeleted`、`updatedAt`。
+
+### 4.3 前端登录态
+
+- 三态：`ANONYMOUS` / `RESTORING` / `AUTHENTICATED`。
+- Token 存 `localStorage`，Key 为 `bilibili_token`；刷新页面调用 `/api/users/me` 恢复。
+- Header：恢复中显示固定占位；未登录显示“登录 / 注册”；已登录显示昵称与退出登录。
+- 401 清理白名单：仅 `/users/**`，以及评论 POST/DELETE；登录、注册、视频 GET 的 401 不清登录态。
+- 登录成功后按 `redirect` 参数安全回跳，拦截 `//host`、`javascript:` 等开放重定向。
+
+---
+
+## 5. 视频评论（F-04）
+
+### 5.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/videos/{videoId}/comments?page=1&size=10` | 无 | 评论分页，最新在前，`size` 1–50 |
+| POST | `/api/videos/{videoId}/comments` | Bearer JWT | 发表评论，body `{ "content": "..." }` |
+| DELETE | `/api/comments/{commentId}` | Bearer JWT | 仅作者可删除，逻辑删除 |
+
+### 5.2 规则
+
+- 内容 `trim` 后 1–500 字符，纯文本，禁止纯空白。
+- 评论不冗余昵称，列表按 `user_id` 批量查询作者；作者缺失显示“已注销用户”。
+- 视频不存在或已删除：404 / `40401`。
+- 非作者删除：403 / `40301`。
+- 未登录写操作：401 / `40101`（公开视频接口不受影响）。
+- 前端详情页评论区支持列表、分页、发表、本人删除、加载/空/错误态；未登录发表跳转登录并回跳原详情页。
+
+---
+
+## 6. 数据库
+
+| 版本 | 内容 |
+|---|---|
+| `V1__create_video_table.sql` | 视频表与列表索引 |
+| `V2__insert_video_data.sql` | 12 条种子视频 |
+| `V3__migrate_media_to_minio.sql` | 视频与封面 URL 迁移到 MinIO |
+| `V4__create_user_table.sql` | `app_user` 表、`username_normalized` 唯一索引 |
+| `V5__create_video_comment_table.sql` | `video_comment` 表与列表索引 |
+
+数据表：
+
+- `video`：视频内容、播放量、逻辑删除。
+- `app_user`：用户名、规范化用户名、BCrypt 哈希、昵称、头像、时间、逻辑删除。
+- `video_comment`：视频 ID、作者 ID、内容、创建时间、逻辑删除。
+
+统一约定：
+
+- `BIGINT` 主键，JSON 返回字符串。
+- `DATETIME` 对应 Java `LocalDateTime`，时区 `Asia/Shanghai`。
+- 逻辑删除字段 `is_deleted`，由 MyBatis-Plus `@TableLogic` 自动过滤。
+- 已执行的迁移文件禁止修改，结构变更追加新版本。
+
+---
+
+## 7. 统一响应与错误码
+
+响应结构：`{ "code": number, "message": string, "data": T | null }`，`code = 0` 表示成功。
+
+| HTTP | 业务码 | 含义 |
+|---|---|---|
+| 200 | `0` | 成功 |
+| 400 | `40001` | 参数错误 |
+| 401 | `40101` | 未登录 / 登录过期 / 凭据错误 |
+| 403 | `40301` | 无权操作 |
+| 404 | `40401` | 资源不存在 |
+| 409 | `40901` | 数据已存在（用户名冲突） |
+| 500 | `50000` | 服务器异常 |
+
+- 全局异常处理统一转换，响应不返回堆栈与数据库错误。
+- Spring Security 认证异常由 `AuthenticationEntryPoint` 输出统一 JSON。
+- 密码、密钥、Token 不进入日志与响应。
+
+---
+
+## 8. 安全与配置
+
+| 项 | 要求 |
+|---|---|
+| `JWT_SECRET` | 必填，至少 32 字节高熵随机值；本地需在 IDEA「Backend」运行配置中设置 |
+| `JWT_EXPIRE_SECONDS` | 默认 `86400` |
+| `JWT_ISSUER` | 默认 `bilibili-backend` |
+| `BCRYPT_STRENGTH` | 默认 `10`，范围 4–31 |
+| CORS | 允许 `http://localhost:5173`，`Authorization` 头已放行 |
+| 公开接口 | 登录、注册、视频 GET、播放量 POST、评论 GET、OpenAPI |
+| 受保护接口 | 当前用户、评论 POST/DELETE |
+| Token 存储 | `localStorage`，存在 XSS 窃取风险；已约束不使用 `dangerouslySetInnerHTML` |
+
+---
+
+## 9. 工程与代码生成
+
+- 后端分层：`controller` / `service` / `mapper` / `entity` / `dto` / `vo` / `common` / `config` / `security`。
+- 前端：`pages` / `components` / `contexts` / `lib` / `api/generated`。
+- OpenAPI：`/v3/api-docs`、`/swagger-ui.html`，声明 `bearerAuth`。
+- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
+- Axios：统一实例，请求自动携带 Bearer Token，响应统一解包 `data`。
+
+---
+
+## 10. 本地运行
+
+前置：
+
+- MySQL 8：容器 `bilibili-mysql`，端口 3306。
+- MinIO：容器 `bilibili-minio`，端口 9000/9001。
+- JDK 17、Node.js。
+
+```powershell
+# 后端（需设置 JWT_SECRET）
+cd backend
+$env:JWT_SECRET = "<至少 32 字节随机值>"
+mvn spring-boot:run          # http://localhost:8080
+
+# 前端
+cd frontend
+npm install
+npm run dev                  # http://localhost:5173
+
+# 后端接口变化后重新生成前端 API
+npm run api:generate
+```
+
+说明：
+
+- Flyway 启动时自动执行 V1–V5。
+- 接口验证使用 `http/backend-api.http`（IDEA HTTP Client），包含视频、账号、评论请求。
+- 数据库可用 IDEA Database 面板 `bilibili@localhost` 查看。
+
+---
+
+## 11. 测试与验证
+
+| 范围 | 命令 | 当前结果 |
+|---|---|---|
+| 后端单元测试 | `mvn test`（后端目录） | 全部通过 |
+| 前端单元测试 | `npm run test`（前端目录） | 29 个用例通过 |
+| 前端构建 | `npm run build` | 通过 |
+| 浏览器联调 | 首页 → 详情 → 播放；注册/登录/刷新保持；评论发表/删除 | 已通过 |
+
+后端测试覆盖：视频分页/详情/播放量、MinIO 上传/重试/存在性、注册/登录/JWT/过滤器、评论列表/发表/删除权限。
+前端测试覆盖：格式化函数、Token 存取、登录态状态机、401 判定、回跳地址校验、表单校验。
+
+---
+
+## 12. 已知限制与后续可扩展
+
+已明确不做：
+
+- 刷新 Token、多设备会话、服务端强制登出、Token 黑名单。
+- 邮箱/手机号注册、验证码、找回密码、修改密码。
+- 第三方登录、OAuth2、RBAC、后台管理。
+- 头像上传、昵称修改、个人主页。
+- 登录失败次数限制与风控。
+- 评论楼中楼、@ 提及、评论点赞、图片/富文本、敏感词与审核。
+- 视频上传、转码、多清晰度、搜索、推荐、弹幕、点赞、收藏。
+
+后续候选功能（未实现）：弹幕、点赞/收藏、搜索与分类、视频上传与转码。
