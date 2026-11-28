@@ -1,9 +1,0 @@
-### MinIO 视频对象 HEAD（预期 200）
-HEAD http://localhost:9000/bilibili-media/videos/1.mp4
-
-### MinIO 视频对象 Range 1KB（预期 206）
-GET http://localhost:9000/bilibili-media/videos/1.mp4
-Range: bytes=0-1023
-
-### MinIO 封面对象（预期 200）
-GET http://localhost:9000/bilibili-media/covers/1
