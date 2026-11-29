@@ -61,4 +61,19 @@ public interface UserMapper extends BaseMapper<User> {
             LIMIT #{limit}
             """)
     List<User> searchByNickname(@Param("keyword") String keyword, @Param("limit") int limit);
+
+    /**
+     * 查询全部管理员账号（ADMIN / SUPER_ADMIN），仅返回公开字段。
+     */
+    @Select("""
+            SELECT id, username, nickname, role, created_at
+            FROM app_user
+            WHERE is_deleted = 0
+              AND role IN ('ADMIN', 'SUPER_ADMIN')
+            ORDER BY CASE WHEN role = 'SUPER_ADMIN' THEN 0 ELSE 1 END,
+                     created_at ASC,
+                     id ASC
+            LIMIT #{limit}
+            """)
+    List<User> selectAdministrators(@Param("limit") int limit);
 }

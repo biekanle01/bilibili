@@ -41,6 +41,7 @@
 | F-24 | 用户拉黑与屏蔽 | 已完成 | 拉黑/解除拉黑、屏蔽/取消屏蔽、我的黑名单与我的屏蔽列表、拉黑限制关注/评论/弹幕/通知、屏蔽过滤视频/评论/弹幕、独立状态与二次确认 |
 | F-25 | 通知实时推送（SSE） | 已完成 | 登录用户 SSE 长连接、JWT 换一次性票据认证、多标签页连接、心跳与失效清理、新通知与未读数量实时推送、断线重连与 REST 补齐、通知列表去重，无新增数据库迁移 |
 | F-26 | 视频多清晰度播放 | 已完成 | 按原始分辨率生成 360P/480P/720P/1080P 多版本、横竖屏自适应、单版本失败隔离、MinIO 独立存储、清晰度列表接口、播放器清晰度切换与偏好记忆、历史视频单文件兼容 |
+| F-27 | 管理员后台基础框架 | 已完成（基础框架） | `USER/ADMIN/SUPER_ADMIN` 角色、独立 `/admin` 布局与菜单、管理首页真实统计与最近动态、管理员只读列表（SUPER_ADMIN）、后端 401/403 权限校验；用户/视频/评论与弹幕管理仍为占位 |
 
 ---
 
@@ -195,7 +196,7 @@
 - `video.user_id`：投稿用户 ID；可确认归属的历史上传视频按 `video_upload_task.video_id` 回填，种子视频保留 NULL。
 - `app_user.bio`：个人简介，个人主页展示，资料页可编辑（F-20，最多 200 字符）。
 - `video`：投稿归属 `user_id`；F-16 新增 `(user_id, is_deleted, created_at DESC, id DESC)` 管理列表索引。
-- `app_user.role`（V17）：`VARCHAR(20) NOT NULL DEFAULT 'USER'`，取值 `USER` / `ADMIN`；注册固定写入 `USER`，首次管理员由非 Flyway 脚本手动提升。
+- `app_user.role`（V17）：`VARCHAR(20) NOT NULL DEFAULT 'USER'`，取值 `USER` / `ADMIN` / `SUPER_ADMIN`；注册固定写入 `USER`，管理员与超级管理员由非 Flyway 脚本手动提升。F-27 仅扩展角色取值，无新增迁移。
 - `video_comment.parent_comment_id`（V16）：可空；顶层评论为 `NULL`，回复评论指向被回复评论主键；未新增索引，父评论按主键批量读取。
 - `user_notification`（V16）：接收者、触发用户、通知类型、关联对象类型与 ID、关联视频 ID、内容摘要、已读标记、时间、逻辑删除；按 `(recipient_id, is_deleted, created_at DESC, id DESC)` 分页，按 `(recipient_id, is_deleted, is_read)` 统计未读。
 - `video_danmaku_report`（V17 扩展）：`reviewer_user_id`（审核管理员，可空）、`reviewed_at`（审核时间，可空）、`review_note`（审核备注 ≤500，可空）；`status` 取值由 `PENDING/ACCEPTED/REJECTED` 调整为 `PENDING/APPROVED/REJECTED`；新增 `idx_danmaku_report_reason(reason)` 支撑原因筛选。
@@ -249,8 +250,8 @@
 | CORS | 允许 `http://localhost:5173`，`Authorization` 头已放行 |
 | 公开接口 | 登录、注册、视频 GET（含搜索/筛选）、分类 GET、播放量 POST、评论 GET、点赞/收藏状态 GET、个人主页 GET、用户投稿 GET、OpenAPI |
 | 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE、收藏 POST/DELETE、我的收藏 GET、视频上传 init/complete/cancel、观看历史、我的关注/粉丝、我的投稿、视频 PUT/DELETE、站内通知全部接口 |
-| 管理员接口 | `/api/admin/**` 由 `hasRole("ADMIN")` 保护；未登录 401 / `40101`，已登录非管理员 403 / `40301` |
-| 角色来源 | JWT 只保存 `userId`；`JwtAuthenticationFilter` 每次请求按 `app_user.role` 授予 `ROLE_USER`，`ADMIN` 额外授予 `ROLE_ADMIN`，角色变更即时生效 |
+| 管理员接口 | `/api/admin/**` 由 `hasAnyRole("ADMIN","SUPER_ADMIN")` 保护；`/api/admin/administrators/**` 仅 `SUPER_ADMIN`；未登录 401 / `40101`，已登录无权限 403 / `40301` |
+| 角色来源 | JWT 只保存 `userId`；`JwtAuthenticationFilter` 每次请求按 `app_user.role` 授予 `ROLE_USER`；`ADMIN` 额外授予 `ROLE_ADMIN`；`SUPER_ADMIN` 同时授予 `ROLE_ADMIN` 与 `ROLE_SUPER_ADMIN`，角色变更即时生效 |
 | Token 存储 | `localStorage`，存在 XSS 窃取风险；已约束不使用 `dangerouslySetInnerHTML` |
 
 ---
@@ -261,6 +262,7 @@
 - 前端：`pages` / `components` / `contexts` / `lib` / `api/generated`。
 - OpenAPI：`/v3/api-docs`、`/swagger-ui.html`，声明 `bearerAuth`。
 - Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite`、`category`、`upload`、`danmaku`、`history`、`space`、`follow`、`submission`、`notification`、`admin-danmaku-report` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
+- F-27 管理首页与管理员列表接口暂由手写 `frontend/src/api/admin-dashboard.ts` 调用统一 Axios 实例；未修改生成目录，后续可运行 Orval 生成等价 Hooks。
 - Axios：统一实例，请求自动携带 Bearer Token，响应统一解包 `data`。
 
 ---
@@ -300,10 +302,10 @@ npm run api:generate
 
 | 范围 | 命令 | 当前结果 |
 |---|---|---|
-| 后端单元测试 | `mvn test`（后端目录） | `Tests run: 440, Failures: 0, Errors: 0`，BUILD SUCCESS（2026-11-29 F-23 本次实测） |
-| 前端单元测试 | `npm run test`（前端目录） | 31 个测试文件、247 个用例通过（2026-11-29 F-23 本次实测） |
-| 前端构建 | `npm run build` | 通过；仍有单 chunk 869 kB 的 `>500 kB` 提示（本次实测） |
-| 前端 Lint | `npm run lint` | 0 error、12 warning（本次实测，warning 为既有 `set-state-in-effect` 等规则提示） |
+| 后端单元测试 | `mvn test`（后端目录） | 61 个测试套件、493 个用例，Failures 0、Errors 0（2026-11-29 F-27 本次实测） |
+| 前端单元测试 | `npm run test`（前端目录） | 34 个测试文件、260 个用例通过（2026-11-29 F-27 本次实测） |
+| 前端构建 | `npm run build` | 通过；仍有单 chunk `>500 kB` 提示（本次实测） |
+| 前端 Lint | `npm run lint` | 0 error、12 warning（本次实测，warning 为既有规则提示） |
 | 浏览器联调 | 投稿上传、处理状态轮询、转码后详情播放；首页分类、搜索、点赞/收藏、评论、资料；播放器播放/倍速/进度恢复/快捷键/移动端布局；处理中/处理失败页面（Mock 接口验证）；F-13 弹幕显示、开关、透明度持久化、发送与本人删除 | 已通过（F-13 部分人工验收待补；F-17/F-18 浏览器验收本次未执行，见对应章节） |
 
 后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传、处理成功/失败/中断恢复/产物清理、未完成视频不可见、观看历史新增/更新幂等/分页排序/用户隔离/删除与清空/非法进度、个人主页匿名访问/投稿归属/分页、关注/取关/自关注/粉丝列表方向/统计与状态、上传任务清理调度、我的投稿列表/编辑/删除/所有权/媒体清理失败降级；F-17 通知创建字段落库/自我通知跳过/分页映射/未读统计/单条已读越权与不存在/全部已读/事务提交后创建与回滚不创建/失败不传播，以及点赞、评论、回复、关注的触发与去重；F-18 管理员列表/详情/审核、请求校验、已审核与条件更新冲突、成立删除弹幕/驳回保留弹幕、真实 SecurityFilterChain 下匿名 401 与普通用户 403、审核人取自 JWT、注册默认 USER；F-20 简介更新/清空/200 码点边界/超长拒绝/昵称修改时保留简介/无变更短路/乐观锁冲突/身份取自认证上下文；F-21 默认收藏夹创建与幂等、收藏夹列表计数、创建/重命名/删除校验、默认夹不可删除/重命名、删除迁移收藏、跨用户越权、指定/默认收藏、移动收藏不改变收藏数、同夹移动幂等、默认夹分页与历史数据回填；F-22 单/多用户提及、重复提及去重、普通 @ 文本不建立关系、不存在用户拒绝、提及内容与正文一致性、自提及过滤、评论编辑替换提及且仅通知新增用户、删除评论清理关系、作者越权拦截、用户搜索关键词规范化与通配符处理。
@@ -1190,14 +1192,73 @@ npm run api:generate
 - 前端新增 `video-quality.test.ts`，覆盖偏好命中、缺失时回退最高可用、无版本返回空与偏好读写。
 - 未执行浏览器 UI 自动化，播放器页面由手动验收。
 
-## 33. 已知限制与后续可扩展
+## 33. 管理员后台基础框架（F-27）
+
+### 33.1 角色与权限
+
+- 角色取值：`USER`（普通用户）、`ADMIN`（平台管理员）、`SUPER_ADMIN`（超级管理员）。
+- 复用 `app_user.role` 与现有 JWT 认证，不新增管理员登录系统；F-27 不新增数据库迁移。
+- `JwtAuthenticationFilter` 每次请求从数据库读取角色：`ADMIN` 授予 `ROLE_USER` + `ROLE_ADMIN`；`SUPER_ADMIN` 再额外授予 `ROLE_SUPER_ADMIN`。角色变更即时生效，客户端无法通过请求参数或修改 JWT 获得管理员权限。
+- `SecurityConfig`：`/api/admin/administrators/**` 要求 `ROLE_SUPER_ADMIN`；其余 `/api/admin/**` 要求 `ROLE_ADMIN` 或 `ROLE_SUPER_ADMIN`。未登录 401 / `40101`，已登录无权限 403 / `40301`。
+- 不开放管理员注册或提权接口。初始化沿用非 Flyway 脚本：
+  - `backend/src/main/resources/db/admin/grant-admin.sql`：将已注册账号提升为 `ADMIN`。
+  - `backend/src/main/resources/db/admin/grant-super-admin.sql`：将已注册账号提升为 `SUPER_ADMIN`。
+  - 脚本不含账号、密码或明文哈希，应用不自动执行，重复执行不会创建账号或覆盖密码。
+
+### 33.2 管理接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/dashboard` | `ROLE_ADMIN` / `ROLE_SUPER_ADMIN` | 返回全站统计、最近 5 个注册用户、最近 5 个投稿视频与统计日期 |
+| GET | `/api/admin/administrators` | `ROLE_SUPER_ADMIN` | 只读管理员账号列表，仅返回 id、username、nickname、role、createdAt |
+
+统计口径：
+
+- 全站用户/视频/评论/弹幕均为 `is_deleted = 0` 的记录数。
+- 今日新增按 `Asia/Shanghai` 自然日计算，区间为 `[today 00:00:00, tomorrow 00:00:00)`，由服务层计算后传入 SQL。
+- 六项统计通过一条标量子查询聚合 SQL 返回，最近动态各一条分页查询，不把全表加载到内存。
+- 最近投稿包含处理中视频并返回 `processingStatus`，不伪造仅已发布数据。
+- 响应不包含密码哈希、JWT 或其他敏感字段。
+
+### 33.3 管理前端
+
+- 独立布局 `/admin`，与前台 `RootLayout` 分离：左侧管理菜单、顶部面包屑、当前管理员角色与昵称、退出登录、返回前台。
+- 菜单：管理首页、用户管理、视频管理、评论与弹幕管理、举报管理、管理员管理。
+  - 管理首页展示真实统计卡片与最近动态。
+  - 举报管理复用 F-18 的弹幕举报审核页面。
+  - 用户管理、视频管理、评论与弹幕管理为明确标注“待开放”的占位页，不提供实际管理操作。
+  - 管理员管理仅 `SUPER_ADMIN` 可见，当前为只读账号列表。
+- 未登录访问 `/admin` 跳转现有 `/login` 并携带回跳地址；已登录非管理员显示“无权访问”。前端守卫只负责体验，后端独立校验。
+- 管理首页处理加载中、接口失败重试、空数据状态；无新增图表依赖。
+
+### 33.4 关键文件
+
+| 层 | 文件 |
+|---|---|
+| 角色与安全 | `common/UserRole.java`、`security/JwtAuthenticationFilter.java`、`config/SecurityConfig.java` |
+| 管理首页 | `controller/AdminDashboardController.java`、`service/AdminDashboardService.java`、`service/impl/AdminDashboardServiceImpl.java`、`mapper/AdminDashboardMapper.java`、`resources/mapper/AdminDashboardMapper.xml` |
+| 管理员列表 | `controller/AdminAdministratorController.java`、`service/AdminAdministratorService.java`、`service/impl/AdminAdministratorServiceImpl.java`、`mapper/UserMapper.java` |
+| DTO/VO | `dto/AdminDashboardStatisticsRow.java`、`dto/AdminRecentUserRow.java`、`dto/AdminRecentVideoRow.java`、`vo/AdminDashboardVO.java`、`vo/AdminDashboardStatsVO.java`、`vo/AdminRecentUserVO.java`、`vo/AdminRecentVideoVO.java`、`vo/AdminAccountVO.java` |
+| 初始化脚本 | `resources/db/admin/grant-admin.sql`、`resources/db/admin/grant-super-admin.sql` |
+| 前端布局/路由 | `layouts/AdminLayout.tsx`、`router/index.tsx`、`components/admin/AdminRouteGuard.tsx`、`components/admin/SuperAdminRouteGuard.tsx` |
+| 前端页面 | `pages/admin/AdminDashboardPage.tsx`、`pages/admin/AdminPlaceholderPage.tsx`、`pages/admin/AdminAdministratorsPage.tsx` |
+| 前端逻辑/接口 | `lib/admin-role.ts`、`lib/admin-nav.ts`、`api/admin-dashboard.ts`、`components/admin/AdminPageHeader.tsx` |
+
+### 33.5 测试证据
+
+- 后端新增 `AdminDashboardServiceImplTest`、`AdminAdministratorServiceImplTest`、`AdminDashboardControllerTest`、`AdminApiSecurityTest`，并扩展 `JwtAuthenticationFilterTest`。
+- 安全测试使用真实 `SecurityConfig` + JWT 过滤器验证：匿名 401、普通用户 403、普通用户携带伪造 `role` 参数仍 403、ADMIN 可访问管理首页但访问管理员列表 403、SUPER_ADMIN 可访问管理首页与管理员列表。
+- 全量 `mvn test` 61 个套件 / 493 用例通过；`npm run test` 34 个文件 / 260 用例通过；`npm run build` 通过；`npm run lint` 0 error。
+- 未执行浏览器 UI 自动化，管理后台页面由人工验收。
+
+## 34. 已知限制与后续可扩展
 
 
 已明确不做：
 
 - 刷新 Token、多设备会话、服务端强制登出、Token 黑名单。
 - 邮箱/手机号注册、验证码、找回密码、修改密码。
-- 第三方登录、OAuth2、完整 RBAC 权限体系（当前仅 `USER`/`ADMIN` 最小角色）、完整运营后台。
+- 第三方登录、OAuth2、完整 RBAC 权限体系（当前仅 `USER`/`ADMIN`/`SUPER_ADMIN` 单值角色）、管理员后台完整业务模块（F-27 仅完成基础框架）。
 - 头像历史、多套头像、头像 CDN、头像内容审核。
 - 资料页扩展字段编辑（性别、生日等；个人简介编辑已由 F-20 补齐）。
 - 登录失败次数限制与风控。
@@ -1212,4 +1273,4 @@ npm run api:generate
 - 观看历史批量选择删除、历史搜索、观看统计图表、推荐算法、多设备实时同步、未登录历史迁移、复杂观看时长统计。
 - 互关标记、关注推荐、粉丝分组、关注/粉丝管理后台。
 
-后续候选功能（未实现）：HLS/DASH 自适应流、封面编辑、全文检索、通知免打扰与消息偏好设置、完整运营后台（用户管理/弹幕全局检索）。
+后续候选功能（未实现）：HLS/DASH 自适应流、封面编辑、全文检索、通知免打扰与消息偏好设置、管理员后台用户管理/视频管理/评论与弹幕管理/举报全量管理/操作审计。

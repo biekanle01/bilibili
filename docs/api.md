@@ -83,9 +83,9 @@
 
 ### 2.3 管理员
 
-- `/api/admin/**` 要求 `ROLE_ADMIN`。
-- JWT 只保存 `userId`；`JwtAuthenticationFilter` 每次请求从 `app_user.role` 重建权限：所有用户授予 `ROLE_USER`，`ADMIN` 额外授予 `ROLE_ADMIN`。
-- 未登录返回 401 / `40101`；已登录非管理员返回 403 / `40301`。
+- `/api/admin/**` 要求 `ROLE_ADMIN` 或 `ROLE_SUPER_ADMIN`；`/api/admin/administrators/**` 仅要求 `ROLE_SUPER_ADMIN`。
+- JWT 只保存 `userId`；`JwtAuthenticationFilter` 每次请求从 `app_user.role` 重建权限：所有用户授予 `ROLE_USER`，`ADMIN` 额外授予 `ROLE_ADMIN`，`SUPER_ADMIN` 同时授予 `ROLE_ADMIN` 与 `ROLE_SUPER_ADMIN`。
+- 未登录返回 401 / `40101`；已登录无权限返回 403 / `40301`。请求参数、请求体或 JWT 内容不能改变服务端角色。
 
 ## 3. 接口分类
 
@@ -234,7 +234,18 @@ Controller：`controller/AdminDanmakuReportController.java`
 
 审核采用带 `status='PENDING'` 条件的原子更新；`APPROVED` 在同一事务内逻辑删除弹幕，`REJECTED` 保留。
 
-### 3.13 文档与健康检查
+### 3.13 管理员后台概览
+
+Controller：`controller/AdminDashboardController.java`、`controller/AdminAdministratorController.java`
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/dashboard` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 返回 `{stats,recentUsers,recentVideos,today}`；统计为全站未删除记录数，今日新增按 `Asia/Shanghai` 自然日计算；最近动态各 5 条 |
+| GET | `/api/admin/administrators` | ROLE_SUPER_ADMIN | 只读管理员账号列表，仅返回 `id,username,nickname,role,createdAt` |
+
+统计使用一条聚合 SQL 返回六项指标，最近用户与最近视频各一条查询；不返回密码哈希、JWT 等敏感字段。
+
+### 3.14 文档与健康检查
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
@@ -257,6 +268,7 @@ Controller：`controller/AdminDanmakuReportController.java`
 - 客户端：`react-query` + `axios`
 - 请求 mutator：`frontend/src/lib/axios.ts` 的 `apiMutator`
 - 生成目录按 tag 拆分，包括 `auth`、`user`、`profile`、`video`、`category`、`comment`、`like`、`favorite`、`upload`、`danmaku`、`history`、`space`、`follow`、`submission`、`notification`、`admin-danmaku-report`。
+- F-27 的 `admin-dashboard`、`admin-administrator` 两个 tag 已出现在后端 OpenAPI，但本次未重新运行 Orval；前端暂由手写 `frontend/src/api/admin-dashboard.ts` 调用统一 `apiMutator`，后续可重新生成。
 
 **禁止手工修改 `frontend/src/api/generated/`。**
 

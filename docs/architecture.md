@@ -68,7 +68,7 @@ flowchart TB
 | 弹幕 | 时间窗查询、danmu.js 渲染、发送、设置、本人删除、举报 | `controller/DanmakuController.java`、`service/impl/VideoDanmakuServiceImpl.java`、`config/DanmakuProperties.java` | `components/video/Danmaku*.tsx`、`hooks/useDanmakuData.ts`、`lib/danmaku-*.ts`、`contexts/DanmakuSettingsContext.tsx` | [modules/danmaku.md](./modules/danmaku.md) |
 | 观看历史 | 服务端历史、匿名本地进度、续播、删除/清空 | `controller/WatchHistoryController.java`、`service/impl/VideoWatchHistoryServiceImpl.java` | `pages/HistoryPage.tsx`、`hooks/useWatchHistorySync.ts`、`lib/player-progress.ts` | [modules/history.md](./modules/history.md) |
 | 通知 | 点赞/评论/回复/关注通知、未读数、已读 | `controller/NotificationController.java`、`event/`、`service/impl/NotificationServiceImpl.java` | `components/layout/NotificationBell.tsx`、`pages/NotificationsPage.tsx`、`lib/notification-state.ts` | [modules/notification.md](./modules/notification.md) |
-| 内容治理 | 最小角色模型、管理员弹幕举报审核 | `controller/AdminDanmakuReportController.java`、`security/JwtAuthenticationFilter.java`、`config/SecurityConfig.java` | `components/admin/AdminRouteGuard.tsx`、`pages/admin/`、`lib/admin-report-state.ts` | [modules/moderation.md](./modules/moderation.md) |
+| 内容治理与管理后台 | `USER/ADMIN/SUPER_ADMIN` 角色、管理首页统计、管理员只读列表、管理员弹幕举报审核 | `controller/AdminDashboardController.java`、`controller/AdminAdministratorController.java`、`controller/AdminDanmakuReportController.java`、`security/JwtAuthenticationFilter.java`、`config/SecurityConfig.java` | `layouts/AdminLayout.tsx`、`components/admin/`、`pages/admin/`、`lib/admin-*.ts`、`api/admin-dashboard.ts` | [modules/moderation.md](./modules/moderation.md) |
 
 ## 4. 模块依赖关系
 
@@ -110,6 +110,7 @@ flowchart TD
 - **投稿与媒体依赖视频**：上传完成后创建 `video`，处理完成后视频才可播放。
 - **通知依赖互动**：点赞、评论、关注在事务提交后发布通知事件。
 - **内容治理依赖弹幕**：审核对象是 `video_danmaku_report`，成立时逻辑删除弹幕。
+- **管理后台依赖账号与现有数据表**：管理首页只读聚合 `app_user`、`video`、`video_comment`、`video_danmaku`，不修改业务数据；管理员列表只读 `app_user.role`。
 - 修改视频可见性规则（`COMPLETED`）会影响列表、搜索、详情、收藏、历史、弹幕、投稿等多个模块。
 - 修改 JWT 用户身份注入会影响所有需要登录的接口。
 

@@ -88,6 +88,38 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void superAdminUser_shouldHaveAdminAndSuperAdminRoles() throws Exception {
+        User user = new User();
+        user.setRole("SUPER_ADMIN");
+        when(userMapper.selectById(7L)).thenReturn(user);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + jwtService.generateToken(7L));
+        AtomicReference<Authentication> captured = new AtomicReference<>();
+
+        filter.doFilter(request, new MockHttpServletResponse(), capturingChain(captured));
+
+        assertThat(captured.get().getAuthorities())
+                .extracting(Object::toString)
+                .containsExactlyInAnyOrder("ROLE_USER", "ROLE_ADMIN", "ROLE_SUPER_ADMIN");
+    }
+
+    @Test
+    void unknownRole_shouldOnlyHaveUserRole() throws Exception {
+        User user = new User();
+        user.setRole("UNKNOWN");
+        when(userMapper.selectById(7L)).thenReturn(user);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + jwtService.generateToken(7L));
+        AtomicReference<Authentication> captured = new AtomicReference<>();
+
+        filter.doFilter(request, new MockHttpServletResponse(), capturingChain(captured));
+
+        assertThat(captured.get().getAuthorities())
+                .extracting(Object::toString)
+                .containsExactly("ROLE_USER");
+    }
+
+    @Test
     void invalidToken_shouldContinueAnonymously() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer broken-token");
