@@ -265,6 +265,7 @@ export default function VideoDetailPage() {
                 <DanmakuControls
                   comments={danmaku.comments}
                   onDelete={danmaku.deleteDanmaku}
+                  onReport={danmaku.reportDanmaku}
                 />
               }
             >

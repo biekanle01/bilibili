@@ -22,7 +22,7 @@
 | 视频 | 视频列表、搜索、分类、详情、播放量、自定义播放器 | [modules/video.md](./modules/video.md) |
 | 投稿与媒体 | 预签名上传、MinIO 存储、FFmpeg 转码、投稿管理（编辑/删除）、上传任务清理 | [modules/upload.md](./modules/upload.md) |
 | 互动 | 评论与回复、点赞、收藏、关注、我的收藏、关注/粉丝列表 | [modules/interaction.md](./modules/interaction.md) |
-| 弹幕 | 时间窗加载、danmu.js 渲染、发送、设置、本人删除、举报接口 | [modules/danmaku.md](./modules/danmaku.md) |
+| 弹幕 | 时间窗加载、danmu.js 渲染、发送、设置、本人删除、举报入口与接口 | [modules/danmaku.md](./modules/danmaku.md) |
 | 观看历史 | 服务端历史、匿名本地进度、续播决策、删除与清空 | [modules/history.md](./modules/history.md) |
 | 通知 | 四类站内通知、事务提交后创建、未读数轮询、已读 | [modules/notification.md](./modules/notification.md) |
 | 内容治理 | `USER/ADMIN` 最小角色、管理员弹幕举报审核、并发控制 | [modules/moderation.md](./modules/moderation.md) |

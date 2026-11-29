@@ -114,6 +114,14 @@ describe('isProtectedAuthUrl', () => {
     expect(isProtectedAuthUrl('/videos/upload/abc', 'DELETE')).toBe(true)
   })
 
+  it('弹幕举报接口 401 触发清理，其他弹幕接口不误触发', () => {
+    expect(isProtectedAuthUrl('/danmaku/5/report', 'POST')).toBe(true)
+    expect(isProtectedAuthUrl('/api/danmaku/5/report', 'POST')).toBe(true)
+    expect(isProtectedAuthUrl('/danmaku/5/report')).toBe(false)
+    expect(isProtectedAuthUrl('/danmaku/5', 'DELETE')).toBe(false)
+    expect(isProtectedAuthUrl('/videos/1/danmaku', 'POST')).toBe(false)
+  })
+
   it('通知接口 401 触发清理', () => {
     expect(isProtectedAuthUrl('/notifications')).toBe(true)
     expect(isProtectedAuthUrl('/api/notifications')).toBe(true)
