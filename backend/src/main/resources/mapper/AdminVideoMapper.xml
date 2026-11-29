@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.AdminVideoMapper">
+
+    <!-- 列表只查询管理展示所需字段，不查询 source_object_key、文件大小等存储内部信息 -->
+    <sql id="Video_List_Columns">
+        v.id,
+        v.cover_url,
+        v.title,
+        v.user_id,
+        COALESCE(u.nickname, v.up_name) AS uploader_nickname,
+        v.created_at,
+        v.review_status,
+        v.processing_status,
+        v.visibility_status
+    </sql>
+
+    <sql id="Video_Filters">
+        <where>
+            v.is_deleted = 0
+            <if test="videoId != null">
+                AND v.id = #{videoId}
+            </if>
+            <if test="title != null and title != ''">
+                AND v.title LIKE CONCAT('%', #{title}, '%') ESCAPE '/'
+            </if>
+            <if test="userId != null">
+                AND v.user_id = #{userId}
+            </if>
+            <if test="reviewStatus != null and reviewStatus != ''">
+                AND v.review_status = #{reviewStatus}
+            </if>
+            <if test="visibilityStatus != null and visibilityStatus != ''">
+                AND v.visibility_status = #{visibilityStatus}
+            </if>
+        </where>
+    </sql>
+
+    <select id="countVideos" resultType="long">
+        SELECT COUNT(*)
+        FROM video v
+        LEFT JOIN app_user u ON u.id = v.user_id
+        <include refid="Video_Filters"/>
+    </select>
+
+    <select id="selectVideoPage" resultType="com.example.backend.dto.AdminVideoRow">
+        SELECT
+        <include refid="Video_List_Columns"/>
+        FROM video v
+        LEFT JOIN app_user u ON u.id = v.user_id
+        <include refid="Video_Filters"/>
+        <choose>
+            <when test="oldestFirst">
+                ORDER BY v.created_at ASC, v.id ASC
+            </when>
+            <otherwise>
+                ORDER BY v.created_at DESC, v.id DESC
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="selectVideoDetail" resultType="com.example.backend.dto.AdminVideoDetailRow">
+        SELECT v.id,
+               v.title,
+               v.description,
+               v.cover_url,
+               v.video_url,
+               v.duration_sec,
+               v.user_id,
+               COALESCE(u.nickname, v.up_name) AS uploader_nickname,
+               u.username                      AS uploader_username,
+               u.avatar_url                    AS uploader_avatar_url,
+               v.created_at,
+               v.category_id,
+               c.name                          AS category_name,
+               v.review_status,
+               v.processing_status,
+               v.processing_error,
+               v.visibility_status,
+               v.play_count,
+               (SELECT COUNT(*)
+                FROM video_like l
+                WHERE l.video_id = v.id
+                  AND l.is_deleted = 0)         AS like_count,
+               (SELECT COUNT(*)
+                FROM video_favorite f
+                WHERE f.video_id = v.id
+                  AND f.is_deleted = 0)         AS favorite_count
+        FROM video v
+                 LEFT JOIN app_user u ON u.id = v.user_id
+                 LEFT JOIN video_category c ON c.id = v.category_id
+        WHERE v.id = #{id}
+          AND v.is_deleted = 0
+    </select>
+
+    <update id="hideVideo">
+        UPDATE video
+        SET visibility_status = 'HIDDEN'
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND visibility_status = 'VISIBLE'
+    </update>
+
+    <update id="restoreVideo">
+        UPDATE video
+        SET visibility_status = 'VISIBLE'
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND visibility_status = 'HIDDEN'
+    </update>
+
+</mapper>

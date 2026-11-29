@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
 import com.example.backend.common.VideoProcessingStatus;
+import com.example.backend.common.VideoReviewStatus;
+import com.example.backend.common.VideoVisibilityStatus;
 import com.example.backend.dto.VideoPageQuery;
 import com.example.backend.entity.Video;
 import com.example.backend.mapper.VideoCategoryMapper;
@@ -60,8 +62,7 @@ public class VideoServiceImpl implements VideoService {
     @Override
     public VideoDetailVO getVideoDetail(long id) {
         Video video = videoMapper.selectById(id);
-        if (video == null
-                || !VideoProcessingStatus.COMPLETED.name().equals(video.getProcessingStatus())) {
+        if (!isPubliclyAccessible(video)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);
         }
         return toDetail(video);
@@ -84,7 +85,7 @@ public class VideoServiceImpl implements VideoService {
     @Override
     public VideoProcessingStatusVO getProcessingStatus(long id) {
         Video video = videoMapper.selectById(id);
-        if (video == null) {
+        if (video == null || isHiddenOrRejected(video)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);
         }
         return new VideoProcessingStatusVO(video.getProcessingStatus(), video.getProcessingError());
@@ -93,11 +94,24 @@ public class VideoServiceImpl implements VideoService {
     @Override
     public List<VideoQualityVO> listVideoQualities(long id) {
         Video video = videoMapper.selectById(id);
-        if (video == null
-                || !VideoProcessingStatus.COMPLETED.name().equals(video.getProcessingStatus())) {
+        if (!isPubliclyAccessible(video)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);
         }
         return videoQualityService.listAvailable(id);
+    }
+
+    /**
+     * 公开可访问：已处理完成、未被管理员下架且审核通过。历史数据字段为空时按可见处理。
+     */
+    private boolean isPubliclyAccessible(Video video) {
+        return video != null
+                && VideoProcessingStatus.COMPLETED.name().equals(video.getProcessingStatus())
+                && !isHiddenOrRejected(video);
+    }
+
+    private boolean isHiddenOrRejected(Video video) {
+        return VideoVisibilityStatus.HIDDEN.name().equals(video.getVisibilityStatus())
+                || VideoReviewStatus.REJECTED.name().equals(video.getReviewStatus());
     }
 
     /**

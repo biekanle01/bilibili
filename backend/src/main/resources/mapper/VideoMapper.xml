@@ -8,6 +8,8 @@
         WHERE id = #{id}
           AND is_deleted = 0
           AND processing_status = 'COMPLETED'
+          AND visibility_status = 'VISIBLE'
+          AND review_status = 'APPROVED'
     </update>
 
     <select id="searchVideos" resultType="com.example.backend.entity.Video">
@@ -25,6 +27,8 @@
         FROM video v
         WHERE v.is_deleted = 0
           AND v.processing_status = 'COMPLETED'
+          AND v.visibility_status = 'VISIBLE'
+          AND v.review_status = 'APPROVED'
         <if test="keyword != null and keyword != ''">
             AND (v.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
                 OR v.description LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
@@ -123,6 +127,8 @@
         WHERE user_id = #{userId}
           AND is_deleted = 0
           AND processing_status = 'COMPLETED'
+          AND visibility_status = 'VISIBLE'
+          AND review_status = 'APPROVED'
     </select>
 
     <select id="selectPublishedByUserId" resultType="com.example.backend.entity.Video">
@@ -142,6 +148,8 @@
         WHERE user_id = #{userId}
           AND is_deleted = 0
           AND processing_status = 'COMPLETED'
+          AND visibility_status = 'VISIBLE'
+          AND review_status = 'APPROVED'
         ORDER BY created_at DESC, id DESC
     </select>
 

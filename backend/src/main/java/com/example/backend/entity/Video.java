@@ -67,6 +67,16 @@ public class Video implements Serializable {
     private String processingError;
 
     /**
+     * 审核状态：PENDING/APPROVED/REJECTED
+     */
+    private String reviewStatus;
+
+    /**
+     * 管理员可见状态：VISIBLE/HIDDEN
+     */
+    private String visibilityStatus;
+
+    /**
      * 已尝试处理次数
      */
     private Integer processingAttempts;

@@ -8,6 +8,8 @@ import AdminDashboardPage from '@/pages/admin/AdminDashboardPage'
 import AdminDanmakuReportDetailPage from '@/pages/admin/AdminDanmakuReportDetailPage'
 import AdminDanmakuReportsPage from '@/pages/admin/AdminDanmakuReportsPage'
 import AdminPlaceholderPage from '@/pages/admin/AdminPlaceholderPage'
+import AdminVideoDetailPage from '@/pages/admin/AdminVideoDetailPage'
+import AdminVideosPage from '@/pages/admin/AdminVideosPage'
 import FavoritesPage from '@/pages/FavoritesPage'
 import HistoryPage from '@/pages/HistoryPage'
 import HomePage from '@/pages/HomePage'
@@ -60,16 +62,8 @@ export const router = createBrowserRouter([
                   />
                 ),
               },
-              {
-                path: 'videos',
-                element: (
-                  <AdminPlaceholderPage
-                    title="视频管理"
-                    description="视频检索、审核、下架与恢复"
-                    features={['视频搜索与状态筛选', '视频详情与播放数据', '审核、下架与恢复', '管理员操作记录']}
-                  />
-                ),
-              },
+              { path: 'videos', element: <AdminVideosPage /> },
+              { path: 'videos/:id', element: <AdminVideoDetailPage /> },
               {
                 path: 'interactions',
                 element: (

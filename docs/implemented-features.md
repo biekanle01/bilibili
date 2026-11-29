@@ -42,6 +42,7 @@
 | F-25 | 通知实时推送（SSE） | 已完成 | 登录用户 SSE 长连接、JWT 换一次性票据认证、多标签页连接、心跳与失效清理、新通知与未读数量实时推送、断线重连与 REST 补齐、通知列表去重，无新增数据库迁移 |
 | F-26 | 视频多清晰度播放 | 已完成 | 按原始分辨率生成 360P/480P/720P/1080P 多版本、横竖屏自适应、单版本失败隔离、MinIO 独立存储、清晰度列表接口、播放器清晰度切换与偏好记忆、历史视频单文件兼容 |
 | F-27 | 管理员后台基础框架 | 已完成（基础框架） | `USER/ADMIN/SUPER_ADMIN` 角色、独立 `/admin` 布局与菜单、管理首页真实统计与最近动态、管理员只读列表（SUPER_ADMIN）、后端 401/403 权限校验；用户/视频/评论与弹幕管理仍为占位 |
+| F-28 | 管理员后台视频管理 | 已完成 | 视频分页列表、标题/视频 ID/投稿 UID 搜索、审核与可见状态筛选、投稿时间排序、视频详情与现有统计、违规下架与恢复（二次确认、原因、管理员与时间记录）、操作记录、公开接口全面过滤已下架视频 |
 
 ---
 
@@ -302,9 +303,9 @@ npm run api:generate
 
 | 范围 | 命令 | 当前结果 |
 |---|---|---|
-| 后端单元测试 | `mvn test`（后端目录） | 61 个测试套件、493 个用例，Failures 0、Errors 0（2026-11-29 F-27 本次实测） |
-| 前端单元测试 | `npm run test`（前端目录） | 34 个测试文件、260 个用例通过（2026-11-29 F-27 本次实测） |
-| 前端构建 | `npm run build` | 通过；仍有单 chunk `>500 kB` 提示（本次实测） |
+| 后端单元测试 | `mvn test`（后端目录） | 67 个测试套件、535 个用例，Failures 0、Errors 0（2026-11-29 F-28 视频管理本次实测） |
+| 前端单元测试 | `npm run test`（前端目录） | 36 个测试文件、270 个用例通过（2026-11-29 F-28 视频管理本次实测） |
+| 前端构建 | `npm run build` | 通过；仍有单 chunk 937.07 kB 的 `>500 kB` 提示（本次实测） |
 | 前端 Lint | `npm run lint` | 0 error、12 warning（本次实测，warning 为既有规则提示） |
 | 浏览器联调 | 投稿上传、处理状态轮询、转码后详情播放；首页分类、搜索、点赞/收藏、评论、资料；播放器播放/倍速/进度恢复/快捷键/移动端布局；处理中/处理失败页面（Mock 接口验证）；F-13 弹幕显示、开关、透明度持久化、发送与本人删除 | 已通过（F-13 部分人工验收待补；F-17/F-18 浏览器验收本次未执行，见对应章节） |
 
@@ -1251,7 +1252,56 @@ npm run api:generate
 - 全量 `mvn test` 61 个套件 / 493 用例通过；`npm run test` 34 个文件 / 260 用例通过；`npm run build` 通过；`npm run lint` 0 error。
 - 未执行浏览器 UI 自动化，管理后台页面由人工验收。
 
-## 34. 已知限制与后续可扩展
+## 34. 管理员后台视频管理（F-28）
+
+### 34.1 数据模型与迁移
+
+- 新增 Flyway `V22__add_video_admin_management.sql`，不改动历史迁移与既有视频数据。
+- `video` 新增两个独立状态字段，存量视频默认公开且审核通过：
+  - `review_status VARCHAR(20) NOT NULL DEFAULT 'APPROVED'`：`PENDING` / `APPROVED` / `REJECTED`。
+  - `visibility_status VARCHAR(20) NOT NULL DEFAULT 'VISIBLE'`：`VISIBLE` 公开 / `HIDDEN` 管理员下架。
+- 状态口径保持独立：`is_deleted` 表示用户主动删除，`processing_status` 表示视频处理状态，`review_status` 表示审核状态，`visibility_status` 表示管理员下架状态。
+- 新增索引 `idx_video_admin_filter (visibility_status, review_status, created_at DESC, id DESC)` 与 `idx_video_admin_user (user_id, created_at DESC, id DESC)`。
+- 新增 `video_admin_operation` 操作记录表：`video_id`、`admin_user_id`、`operation_type`（`TAKEDOWN`/`RESTORE`）、`reason`、`created_at`，按视频与管理员建立查询索引。
+- 下架不删除视频记录、原始视频文件或清晰度文件，只切换 `visibility_status`。
+
+### 34.2 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/videos` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 视频分页；`page,size,videoId?,title?,userId?,reviewStatus?,visibilityStatus?,sort?` |
+| GET | `/api/admin/videos/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 视频详情：资料、投稿用户、分类、审核/处理/可见状态、播放/点赞/收藏统计与清晰度列表 |
+| POST | `/api/admin/videos/{id}/takedown` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 下架；body `{reason}` 必填 |
+| POST | `/api/admin/videos/{id}/restore` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 恢复；body `{reason?}` 可选 |
+| GET | `/api/admin/videos/{id}/operations` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 该视频下架/恢复操作记录分页 |
+
+### 34.3 规则
+
+- 权限：沿用 F-27 `/api/admin/**` 规则；匿名 401 / `40101`，普通用户 403 / `40301`；操作管理员 ID 只从 `Authentication` 获取，请求体无法指定。
+- 查询校验：`page ≥ 1`、`size ∈ [1,50]`、`videoId`/`userId` 正整数、`title ≤ 120`、`reviewStatus ∈ {PENDING,APPROVED,REJECTED}`、`visibilityStatus ∈ {VISIBLE,HIDDEN}`、`sort ∈ {LATEST,OLDEST}`。
+- 列表只返回视频 ID、封面、标题、投稿用户 UID/昵称、投稿时间、审核状态、处理状态与可见状态，不返回 `source_object_key`、MinIO 凭证等内部信息。
+- 下架：原因必填且 ≤ 500 字符；使用 `UPDATE ... WHERE visibility_status='VISIBLE'` 条件更新，并发重复下架只有一个事务成功，重复下架返回 409。
+- 恢复：仅 `HIDDEN` 视频可恢复，重复恢复返回 409；只修改可见状态，不改变 `processing_status` 与 `review_status`，处理失败视频恢复后仍不可播放。
+- 公开访问过滤：列表、搜索、详情、播放量自增、清晰度、处理状态、UP 主主页投稿列表与投稿数均要求 `visibility_status='VISIBLE'` 且 `review_status='APPROVED'`；下架后普通用户统一得到 404。
+- 下架与恢复在同一事务内写入 `video_admin_operation`，记录管理员、视频、操作类型、原因与时间；本功能不构建全站审计系统。
+
+### 34.4 前端
+
+- 复用 F-27 的 `AdminRouteGuard`、`AdminLayout`、集中菜单配置与 Axios 封装，未新建后台布局或登录体系。
+- 菜单 `/admin/videos` 取消“待开放”标记；新增路由 `/admin/videos`、`/admin/videos/:id`。
+- 列表：标题关键词、视频 ID 精确、投稿 UID 搜索，审核状态与可见状态筛选，投稿时间排序，URL 状态同步，服务端分页，桌面表格与移动卡片。
+- 详情：封面、简介、投稿用户、分类、审核/处理/可见状态、播放/点赞/收藏统计、清晰度标签、管理员预览入口、下架/恢复二次确认弹窗与操作记录分页。
+- 播放能力复用现有公开播放地址与清晰度版本，不重复实现播放器。
+- 处理加载中、空数据、请求失败重试、操作成功与失败提示。
+
+### 34.5 测试证据
+
+- 后端新增 `AdminVideoServiceImplTest`、`AdminVideoControllerTest`、`AdminVideoSecurityTest`，并扩展 `VideoServiceImplTest`。
+- 覆盖范围：服务端分页与筛选参数/标题通配符转义、详情字段与统计映射、下架写入操作记录、下架原因必填、重复下架与并发冲突、下架不删除视频记录、恢复只切换可见状态并写入记录、重复恢复冲突、操作记录分页；真实 `SecurityConfig` + JWT 下匿名 401、普通用户 403、管理员操作身份取自 Token；公开详情/清晰度/处理状态接口对已下架或审核未通过视频返回 404。
+- 全量 `mvn test` 67 个套件 / 535 用例通过；`npm run test` 36 个文件 / 270 用例通过；`npm run build` 通过；`npm run lint` 0 error、12 warning。
+- 未执行浏览器 UI 自动化，管理后台视频页面由人工验收。
+
+## 35. 已知限制与后续可扩展
 
 
 已明确不做：
