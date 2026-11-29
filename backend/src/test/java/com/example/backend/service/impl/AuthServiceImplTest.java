@@ -83,8 +83,22 @@ class AuthServiceImplTest {
         assertThat(result.expiresIn()).isEqualTo(86400);
         assertThat(result.user().id()).isEqualTo("7");
         assertThat(saved.getRole()).isEqualTo("USER");
+        assertThat(saved.getStatus()).isEqualTo("ACTIVE");
         assertThat(result.user().role()).isEqualTo("USER");
         verify(favoriteFolderService).ensureDefaultFolder(7L);
+    }
+
+    @Test
+    void login_shouldRejectBannedUser() {
+        User banned = sampleUser(3L, "alice_01", passwordEncoder.encode("abc12345"));
+        banned.setStatus("BANNED");
+        when(userMapper.selectOne(any())).thenReturn(banned);
+
+        BusinessException exception = exceptionOf(() ->
+                authService.login(new LoginRequest("alice_01", "abc12345")));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        assertThat(exception.getMessage()).contains("封禁");
     }
 
     @Test

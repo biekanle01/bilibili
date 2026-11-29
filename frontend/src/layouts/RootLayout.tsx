@@ -130,6 +130,14 @@ export default function RootLayout() {
                       举报审核
                     </Link>
                   ) : null}
+                  {isAdminUser(user) ? (
+                    <Link
+                      to="/admin/users"
+                      className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                    >
+                      用户管理
+                    </Link>
+                  ) : null}
                   <button
                     type="button"
                     className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted"

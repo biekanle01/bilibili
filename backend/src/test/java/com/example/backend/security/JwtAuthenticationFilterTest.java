@@ -88,6 +88,22 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void bannedUser_shouldNotEstablishAuthentication() throws Exception {
+        User user = new User();
+        user.setRole("USER");
+        user.setStatus("BANNED");
+        when(userMapper.selectById(7L)).thenReturn(user);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + jwtService.generateToken(7L));
+        AtomicReference<Authentication> captured = new AtomicReference<>();
+
+        filter.doFilter(request, new MockHttpServletResponse(), capturingChain(captured));
+
+        assertThat(captured.get()).isNull();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
     void invalidToken_shouldContinueAnonymously() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer broken-token");

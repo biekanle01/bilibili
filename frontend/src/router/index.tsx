@@ -3,6 +3,8 @@ import AdminRouteGuard from '@/components/admin/AdminRouteGuard'
 import RootLayout from '@/layouts/RootLayout'
 import AdminDanmakuReportDetailPage from '@/pages/admin/AdminDanmakuReportDetailPage'
 import AdminDanmakuReportsPage from '@/pages/admin/AdminDanmakuReportsPage'
+import AdminUserDetailPage from '@/pages/admin/AdminUserDetailPage'
+import AdminUsersPage from '@/pages/admin/AdminUsersPage'
 import FavoritesPage from '@/pages/FavoritesPage'
 import HistoryPage from '@/pages/HistoryPage'
 import HomePage from '@/pages/HomePage'
@@ -43,6 +45,8 @@ export const router = createBrowserRouter([
         children: [
           { path: 'danmaku-reports', element: <AdminDanmakuReportsPage /> },
           { path: 'danmaku-reports/:id', element: <AdminDanmakuReportDetailPage /> },
+          { path: 'users', element: <AdminUsersPage /> },
+          { path: 'users/:id', element: <AdminUserDetailPage /> },
         ],
       },
       { path: 'submissions', element: <MySubmissionsPage /> },
