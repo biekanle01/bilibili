@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { AlertCircle, Pencil, RotateCcw, Search, Trash2, Video } from 'lucide-react'
+import { AlertCircle, ImageIcon, Pencil, RotateCcw, Search, Trash2, Video } from 'lucide-react'
 import { useListMySubmissions } from '@/api/generated/submission/submission'
 import type { VideoManagementVO } from '@/api/generated/model'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import SubmissionCoverDialog from '@/components/submission/SubmissionCoverDialog'
 import SubmissionDeleteDialog from '@/components/submission/SubmissionDeleteDialog'
 import SubmissionEditDialog from '@/components/submission/SubmissionEditDialog'
 import { useAuth } from '@/contexts/AuthContext'
@@ -52,6 +53,7 @@ export default function MySubmissionsPage() {
   const [keyword, setKeyword] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [editing, setEditing] = useState<VideoManagementVO | null>(null)
+  const [coverEditing, setCoverEditing] = useState<VideoManagementVO | null>(null)
   const [deleting, setDeleting] = useState<VideoManagementVO | null>(null)
 
   const query = useListMySubmissions(
@@ -312,6 +314,20 @@ export default function MySubmissionsPage() {
                     type="button"
                     variant="ghost"
                     size="sm"
+                    disabled={!editable}
+                    title={editable ? undefined : '视频转码中，暂不能修改封面'}
+                    onClick={() => {
+                      setNotice(null)
+                      setCoverEditing(submission)
+                    }}
+                  >
+                    <ImageIcon data-icon="inline-start" />
+                    封面
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
                     className="text-destructive hover:text-destructive"
                     onClick={() => {
                       setNotice(null)
@@ -386,6 +402,22 @@ export default function MySubmissionsPage() {
           onSaved={(message) => {
             setNotice(message)
             setPage(1)
+          }}
+        />
+      ) : null}
+
+      {coverEditing ? (
+        <SubmissionCoverDialog
+          key={coverEditing.id}
+          submission={coverEditing}
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setCoverEditing(null)
+            }
+          }}
+          onSaved={(message) => {
+            setNotice(message)
           }}
         />
       ) : null}

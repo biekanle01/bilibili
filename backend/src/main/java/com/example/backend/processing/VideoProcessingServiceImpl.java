@@ -76,26 +76,29 @@ public class VideoProcessingServiceImpl implements VideoProcessingService {
             transcoder.transcode(source, output);
             FfmpegTranscoder.requirePositiveSize(output, "标准播放视频");
 
-            Path cover = workDir.resolve("cover.jpg");
-            transcoder.generateCover(source, cover, metadata.durationSeconds());
-            FfmpegTranscoder.requirePositiveSize(cover, "视频封面");
-
+            // 自定义封面优先：已设置用户封面时不再生成自动封面，避免覆盖用户选择。
+            boolean keepCustomCover = isCustomCover(video.getCoverUrl());
             String suffix = UUID.randomUUID().toString().replace("-", "");
             processedKey = "videos/processed/" + videoId + "/" + suffix + ".mp4";
-            coverKey = "covers/generated/" + videoId + "/" + suffix + ".jpg";
-
             StoredObject processed = storageService.upload(
                     output, processedKey, "video/mp4", false);
             processedUploaded = true;
-            StoredObject coverObject = storageService.upload(
-                    cover, coverKey, "image/jpeg", false);
-            coverUploaded = true;
+
+            StoredObject coverObject = null;
+            if (!keepCustomCover) {
+                Path cover = workDir.resolve("cover.jpg");
+                transcoder.generateCover(source, cover, metadata.durationSeconds());
+                FfmpegTranscoder.requirePositiveSize(cover, "视频封面");
+                coverKey = "covers/generated/" + videoId + "/" + suffix + ".jpg";
+                coverObject = storageService.upload(cover, coverKey, "image/jpeg", false);
+                coverUploaded = true;
+            }
 
             int durationSec = (int) Math.max(1, Math.round(metadata.durationSeconds()));
             int affected = videoMapper.markProcessingCompleted(
                     videoId,
                     processed.publicUrl(),
-                    coverObject.publicUrl(),
+                    coverObject == null ? null : coverObject.publicUrl(),
                     durationSec,
                     metadata.width(),
                     metadata.height(),
@@ -149,6 +152,10 @@ public class VideoProcessingServiceImpl implements VideoProcessingService {
     /**
      * 重新处理时清理该视频旧的转码/封面对象，仅匹配本视频命名前缀，避免误删。
      */
+    private boolean isCustomCover(String coverUrl) {
+        return coverUrl != null && coverUrl.contains("/covers/custom/");
+    }
+
     private void deletePreviousOutputs(Video video) {
         deleteIfOwned(video.getVideoUrl(), "videos/processed/" + video.getId() + "/");
         deleteIfOwned(video.getCoverUrl(), "covers/generated/" + video.getId() + "/");

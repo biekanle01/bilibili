@@ -1,5 +1,6 @@
 package com.example.backend.service.impl;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
@@ -146,6 +147,13 @@ public class VideoManagementServiceImpl implements VideoManagementService {
             objectKeys.add(coverKey);
         }
 
+        String customCoverKey = objectKeyOf(video.getCoverUrl());
+        if (customCoverKey != null
+                && customCoverKey.startsWith("covers/custom/" + userId + "/")
+                && !isCoverReferencedElsewhere(video)) {
+            objectKeys.add(customCoverKey);
+        }
+
         for (String objectKey : objectKeys) {
             try {
                 storageService.delete(objectKey);
@@ -153,6 +161,19 @@ public class VideoManagementServiceImpl implements VideoManagementService {
                 log.warn("删除投稿媒体对象失败：videoId={}, objectKey={}", video.getId(), objectKey, exception);
             }
         }
+    }
+
+    /**
+     * 自定义封面可能被多个视频复用，删除前确认没有其他视频仍在引用。
+     */
+    private boolean isCoverReferencedElsewhere(Video video) {
+        if (!StringUtils.hasText(video.getCoverUrl())) {
+            return false;
+        }
+        Long count = videoMapper.selectCount(Wrappers.<Video>lambdaQuery()
+                .eq(Video::getCoverUrl, video.getCoverUrl())
+                .ne(Video::getId, video.getId()));
+        return count != null && count > 0;
     }
 
     private String objectKeyOf(String publicUrl) {
