@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 项目 | 哔哩哔哩（Bilibili，前后端分离） |
+| 项目 | 视频弹幕网站（前后端分离） |
 | 文档类型 | 已实现功能清单（唯一项目文档） |
 | 更新日期 | 2026-11-29 |
 | 技术栈 | Spring Boot 4.2 + MyBatis-Plus + MySQL 8 + Flyway / React 19 + Vite 8 + TypeScript + TanStack Query + Orval |

@@ -1,4 +1,4 @@
-# 哔哩哔哩 API 参考
+# 视频弹幕网站 API 参考
 
 本文档依据当前 Controller、DTO/VO、`SecurityConfig` 与 OpenAPI 配置整理。接口的模块级调用流程见对应模块文档；本文档负责全局规范、接口分类与鉴权边界。
 

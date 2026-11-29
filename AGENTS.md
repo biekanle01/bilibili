@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-哔哩哔哩（Bilibili） is a split frontend/backend monorepo.
+视频弹幕网站 is a split frontend/backend monorepo.
 
 - `backend/` — Spring Boot 4.2 service (Java 17, MyBatis-Plus, MySQL 8, Flyway, Security/JWT, MinIO).
   - `src/main/java/com/example/backend/` layered as `controller/`, `service/` + `service/impl/`, `mapper/`, `entity/`, `dto/`, `vo/`, `common/`, `config/`, `security/`, `storage/`, `processing/`, `scheduler/`, `event/`, `generator/`.

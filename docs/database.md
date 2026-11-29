@@ -1,4 +1,4 @@
-# 哔哩哔哩数据库设计
+# 视频弹幕网站数据库设计
 
 本文档依据 `backend/src/main/resources/db/migration/` 下的 Flyway 迁移文件与当前实体/Mapper 整理。**表结构以迁移脚本为准**；如迁移与后续实体出现差异，以迁移为准并在文档中注明。
 
