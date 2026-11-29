@@ -15,6 +15,7 @@ import com.example.backend.entity.Video;
 import com.example.backend.mapper.VideoCategoryMapper;
 import com.example.backend.mapper.VideoMapper;
 import com.example.backend.service.VideoManagementService;
+import com.example.backend.service.VideoQualityService;
 import com.example.backend.storage.StorageService;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoManagementVO;
@@ -51,6 +52,7 @@ public class VideoManagementServiceImpl implements VideoManagementService {
     private final SensitiveWordChecker sensitiveWordChecker;
     private final StorageService storageService;
     private final MinioProperties minioProperties;
+    private final VideoQualityService videoQualityService;
 
     @Override
     public PageResult<VideoManagementVO> pageMyVideos(long userId, VideoManagementPageQuery query) {
@@ -160,6 +162,13 @@ public class VideoManagementServiceImpl implements VideoManagementService {
             } catch (RuntimeException exception) {
                 log.warn("删除投稿媒体对象失败：videoId={}, objectKey={}", video.getId(), objectKey, exception);
             }
+        }
+
+        // 清理该视频的全部清晰度文件与记录，仅匹配本视频对象前缀。
+        try {
+            videoQualityService.deleteForVideo(video.getId());
+        } catch (RuntimeException exception) {
+            log.warn("删除投稿清晰度文件失败：videoId={}", video.getId(), exception);
         }
     }
 

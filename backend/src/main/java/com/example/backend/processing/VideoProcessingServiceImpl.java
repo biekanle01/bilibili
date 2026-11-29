@@ -5,6 +5,7 @@ import com.example.backend.config.MinioProperties;
 import com.example.backend.config.ProcessingProperties;
 import com.example.backend.entity.Video;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.VideoQualityService;
 import com.example.backend.storage.StorageService;
 import com.example.backend.storage.StoredObject;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,10 @@ public class VideoProcessingServiceImpl implements VideoProcessingService {
     private final VideoProbe videoProbe;
 
     private final FfmpegTranscoder transcoder;
+
+    private final VideoQualityGenerator qualityGenerator;
+
+    private final VideoQualityService qualityService;
 
     private final ProcessingProperties properties;
 
@@ -95,6 +100,7 @@ public class VideoProcessingServiceImpl implements VideoProcessingService {
             }
 
             int durationSec = (int) Math.max(1, Math.round(metadata.durationSeconds()));
+            qualityGenerator.generate(videoId, output, workDir, metadata);
             int affected = videoMapper.markProcessingCompleted(
                     videoId,
                     processed.publicUrl(),
@@ -107,6 +113,7 @@ public class VideoProcessingServiceImpl implements VideoProcessingService {
             if (affected == 0) {
                 safeDelete(processedKey);
                 safeDelete(coverKey);
+                qualityService.deleteForVideo(videoId);
                 log.warn("视频处理结果更新失败，视频可能已被删除：videoId={}", videoId);
             } else {
                 deletePreviousOutputs(video);

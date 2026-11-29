@@ -9,6 +9,7 @@ import com.example.backend.entity.Video;
 import com.example.backend.entity.VideoCategory;
 import com.example.backend.mapper.VideoCategoryMapper;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.VideoQualityService;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoDetailVO;
 import com.example.backend.vo.VideoListItemVO;
@@ -37,6 +38,9 @@ class VideoServiceImplTest {
 
     @Mock
     private VideoCategoryMapper categoryMapper;
+
+    @Mock
+    private VideoQualityService videoQualityService;
 
     @InjectMocks
     private VideoServiceImpl videoService;
