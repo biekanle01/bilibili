@@ -48,6 +48,31 @@ public interface UserMapper extends BaseMapper<User> {
                      @Param("version") int version);
 
     /**
+     * 修改密码哈希并递增版本号；仅对未删除用户生效。
+     */
+    @Update("""
+            UPDATE app_user
+            SET password_hash = #{passwordHash},
+                version = version + 1
+            WHERE id = #{id}
+              AND is_deleted = 0
+            """)
+    int updatePassword(@Param("id") long id, @Param("passwordHash") String passwordHash);
+
+    /**
+     * 数据修复专用：同步更新昵称展示值与规范化值（仅用于 NFKC 兼容回填）。
+     */
+    @Update("""
+            UPDATE app_user
+            SET nickname = #{nickname},
+                nickname_normalized = #{nicknameNormalized}
+            WHERE id = #{id}
+            """)
+    int updateNicknameForMigration(@Param("id") long id,
+                                   @Param("nickname") String nickname,
+                                   @Param("nicknameNormalized") String nicknameNormalized);
+
+    /**
      * 按规范化昵称模糊搜索未删除用户，仅返回公开字段；完全匹配优先。
      */
     @Select("""

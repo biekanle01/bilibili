@@ -11,23 +11,30 @@ import com.example.backend.dto.LoginRequest;
 import com.example.backend.dto.RegisterRequest;
 import com.example.backend.entity.User;
 import com.example.backend.mapper.UserMapper;
+import com.example.backend.security.ClientInfo;
 import com.example.backend.security.JwtProperties;
 import com.example.backend.security.JwtService;
+import com.example.backend.security.SessionTokenService;
+import com.example.backend.security.TokenBlacklistService;
 import com.example.backend.service.AuthService;
+import com.example.backend.service.AuthSessionResult;
 import com.example.backend.service.UserFavoriteFolderService;
 import com.example.backend.vo.AuthTokenVO;
 import com.example.backend.vo.UserVO;
+import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * 账号认证实现：用户名规范化 + BCrypt + 无状态 JWT。
+ * 账号认证实现：用户名规范化 + BCrypt + 双 Token（短 Access / 长 Refresh 会话）。
  */
 @Service
 @RequiredArgsConstructor
@@ -37,6 +44,7 @@ public class AuthServiceImpl implements AuthService {
     private static final Pattern PASSWORD_PATTERN = Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d)[\\x21-\\x7E]{8,32}$");
     private static final String LOGIN_FAILED = "用户名或密码错误";
     private static final String UNAUTHORIZED_MESSAGE = "未登录或登录已过期";
+    private static final String SESSION_EXPIRED = "登录状态已失效，请重新登录";
     private static final String ACCOUNT_BANNED = "账号已被封禁，如有疑问请联系管理员";
     private static final String USERNAME_EXISTS = "用户名已存在";
     private static final String NICKNAME_EXISTS = "nickname: 昵称已被占用";
@@ -46,13 +54,25 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
+    private final SessionTokenService sessionTokenService;
+    private final TokenBlacklistService tokenBlacklistService;
     private final SensitiveWordChecker sensitiveWordChecker;
     private final UserFavoriteFolderService favoriteFolderService;
 
+    /**
+     * 兼容无设备信息调用（例如内部任务）；真实请求应传入 ClientInfo。
+     */
+    public AuthSessionResult register(RegisterRequest request) {
+        return register(request, ClientInfo.unknown());
+    }
+
+    public AuthSessionResult login(LoginRequest request) {
+        return login(request, ClientInfo.unknown());
+    }
+
     @Override
     @Transactional
-    public AuthTokenVO register(RegisterRequest request) {
-        String username = validateUsername(request.username());
+    public AuthSessionResult register(RegisterRequest request, ClientInfo client) {        String username = validateUsername(request.username());
         validatePassword(request.password());
         String normalized = normalize(username);
 
@@ -67,7 +87,7 @@ public class AuthServiceImpl implements AuthService {
         user.setUsernameNormalized(normalized);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         String nickname = resolveNickname(request.nickname(), username);
-        String nicknameNormalized = ProfileValidation.normalize(nickname);
+        String nicknameNormalized = ProfileValidation.requireValidNormalized(nickname);
         if (sensitiveWordChecker.contains(nicknameNormalized)) {
             throw new BusinessException(ErrorCode.NICKNAME_SENSITIVE, NICKNAME_SENSITIVE);
         }
@@ -94,11 +114,11 @@ public class AuthServiceImpl implements AuthService {
         favoriteFolderService.ensureDefaultFolder(user.getId());
 
         User saved = userMapper.selectById(user.getId());
-        return buildAuth(saved == null ? user : saved);
+        return buildAuth(saved == null ? user : saved, client);
     }
 
     @Override
-    public AuthTokenVO login(LoginRequest request) {
+    public AuthSessionResult login(LoginRequest request, ClientInfo client) {
         if (request.password() == null || !PASSWORD_PATTERN.matcher(request.password()).matches()) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, LOGIN_FAILED);
         }
@@ -114,7 +134,39 @@ public class AuthServiceImpl implements AuthService {
         if (UserStatus.BANNED.name().equals(user.getStatus())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, ACCOUNT_BANNED);
         }
-        return buildAuth(user);
+        return buildAuth(user, client);
+    }
+
+    @Override
+    @Transactional
+    public AuthSessionResult refresh(String refreshToken) {
+        SessionTokenService.RotatedSession rotated = sessionTokenService.rotate(refreshToken);
+        User user = userMapper.selectById(rotated.userId());
+        if (user == null || (user.getIsDeleted() != null && user.getIsDeleted() != 0)
+                || UserStatus.BANNED.name().equals(user.getStatus())) {
+            sessionTokenService.revoke(rotated.userId(), rotated.sessionId());
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, SESSION_EXPIRED);
+        }
+        JwtService.AccessToken accessToken = jwtService.generateAccessToken(user.getId(), rotated.sessionId());
+        AuthTokenVO tokens = AuthTokenVO.of(accessToken.token(), accessToken.expiresIn(),
+                jwtProperties.getRefreshExpireSeconds(), toVO(user));
+        return new AuthSessionResult(tokens, rotated.refreshToken(), rotated.expiresAt());
+    }
+
+    @Override
+    @Transactional
+    public void logout(String accessToken, String refreshToken) {
+        if (accessToken != null && !accessToken.isBlank()) {
+            try {
+                JwtService.ParsedAccessToken parsed = jwtService.parseAccessToken(accessToken);
+                LocalDateTime expiresAt = LocalDateTime.ofInstant(parsed.expiresAt(), ZoneId.systemDefault());
+                tokenBlacklistService.revoke(parsed.jti(), parsed.userId(), parsed.sessionId(), expiresAt);
+                sessionTokenService.revoke(parsed.userId(), parsed.sessionId());
+            } catch (JwtException | IllegalArgumentException ignored) {
+                // Access Token 已过期：继续按 Refresh Token 撤销会话
+            }
+        }
+        sessionTokenService.revokeByRefreshToken(refreshToken);
     }
 
     @Override
@@ -156,9 +208,12 @@ public class AuthServiceImpl implements AuthService {
         return username.toLowerCase(Locale.ROOT);
     }
 
-    private AuthTokenVO buildAuth(User user) {
-        String token = jwtService.generateToken(user.getId());
-        return new AuthTokenVO(token, jwtProperties.getExpireSeconds(), toVO(user));
+    private AuthSessionResult buildAuth(User user, ClientInfo client) {
+        SessionTokenService.CreatedSession session = sessionTokenService.create(user.getId(), client);
+        JwtService.AccessToken accessToken = jwtService.generateAccessToken(user.getId(), session.sessionId());
+        AuthTokenVO tokens = AuthTokenVO.of(accessToken.token(), accessToken.expiresIn(),
+                jwtProperties.getRefreshExpireSeconds(), toVO(user));
+        return new AuthSessionResult(tokens, session.refreshToken(), session.expiresAt());
     }
 
     private UserVO toVO(User user) {

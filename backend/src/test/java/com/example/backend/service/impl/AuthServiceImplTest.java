@@ -7,8 +7,12 @@ import com.example.backend.dto.LoginRequest;
 import com.example.backend.dto.RegisterRequest;
 import com.example.backend.entity.User;
 import com.example.backend.mapper.UserMapper;
+import com.example.backend.security.ClientInfo;
 import com.example.backend.security.JwtProperties;
 import com.example.backend.security.JwtService;
+import com.example.backend.security.SessionTokenService;
+import com.example.backend.security.TokenBlacklistService;
+import com.example.backend.service.AuthSessionResult;
 import com.example.backend.service.UserFavoriteFolderService;
 import com.example.backend.vo.AuthTokenVO;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,6 +42,8 @@ class AuthServiceImplTest {
     private BCryptPasswordEncoder passwordEncoder;
     private JwtService jwtService;
     private JwtProperties jwtProperties;
+    private SessionTokenService sessionTokenService;
+    private TokenBlacklistService tokenBlacklistService;
     private UserFavoriteFolderService favoriteFolderService;
     private AuthServiceImpl authService;
 
@@ -49,9 +56,15 @@ class AuthServiceImplTest {
         jwtProperties.setIssuer("bilibili-backend");
         jwtProperties.setExpireSeconds(86400);
         jwtService = new JwtService(jwtProperties);
+        sessionTokenService = mock(SessionTokenService.class);
+        when(sessionTokenService.create(anyLong(), any(ClientInfo.class)))
+                .thenAnswer(invocation -> new SessionTokenService.CreatedSession(
+                        "session-" + invocation.getArgument(0), "refresh-token",
+                        java.time.LocalDateTime.now().plusDays(7)));
+        tokenBlacklistService = mock(TokenBlacklistService.class);
         favoriteFolderService = mock(UserFavoriteFolderService.class);
         authService = new AuthServiceImpl(userMapper, passwordEncoder, jwtService, jwtProperties,
-                new SensitiveWordChecker(), favoriteFolderService);
+                sessionTokenService, tokenBlacklistService, new SensitiveWordChecker(), favoriteFolderService);
     }
 
     @Test
@@ -70,7 +83,7 @@ class AuthServiceImplTest {
             return user;
         });
 
-        AuthTokenVO result = authService.register(new RegisterRequest("Alice_01", "abc12345", null));
+        AuthSessionResult result = authService.register(new RegisterRequest("Alice_01", "abc12345", null));
 
         User saved = inserted.get();
         assertThat(saved.getUsername()).isEqualTo("Alice_01");
@@ -117,7 +130,7 @@ class AuthServiceImplTest {
             return user;
         });
 
-        AuthTokenVO result = authService.register(new RegisterRequest("alice_01", "abc12345", " 爱丽丝 "));
+        AuthSessionResult result = authService.register(new RegisterRequest("alice_01", "abc12345", " 爱丽丝 "));
 
         assertThat(result.user().nickname()).isEqualTo("爱丽丝");
     }
@@ -167,7 +180,7 @@ class AuthServiceImplTest {
         });
         when(userMapper.selectById(11L)).thenAnswer(invocation -> inserted.get());
 
-        AuthTokenVO result = authService.register(
+        AuthSessionResult result = authService.register(
                 new RegisterRequest("abcdefghijklmnopqr", "abc12345", null));
 
         assertThat(inserted.get().getNickname()).isEqualTo("abcdefghijklmnop");
@@ -248,7 +261,7 @@ class AuthServiceImplTest {
         when(userMapper.selectOne(any())).thenReturn(
                 sampleUser(3L, "alice_01", passwordEncoder.encode("abc12345")));
 
-        AuthTokenVO result = authService.login(new LoginRequest("Alice_01", "abc12345"));
+        AuthSessionResult result = authService.login(new LoginRequest("Alice_01", "abc12345"));
 
         assertThat(jwtService.parseUserId(result.token())).isEqualTo(3L);
         assertThat(result.user().username()).isEqualTo("alice_01");

@@ -1,16 +1,22 @@
 package com.example.backend.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.backend.common.AvatarReviewStatus;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.ImageSanitizer;
 import com.example.backend.common.ImageTypeDetector;
 import com.example.backend.common.ProfileValidation;
 import com.example.backend.common.SensitiveWordChecker;
-import com.example.backend.config.MinioProperties;
 import com.example.backend.dto.UpdateProfileRequest;
 import com.example.backend.entity.User;
+import com.example.backend.entity.UserAvatarHistory;
+import com.example.backend.mapper.UserAvatarHistoryMapper;
 import com.example.backend.mapper.UserMapper;
+import com.example.backend.service.AvatarHistoryService;
+import com.example.backend.service.AvatarReviewService;
 import com.example.backend.service.ProfileService;
+import com.example.backend.storage.AvatarUrlResolver;
 import com.example.backend.storage.StorageService;
 import com.example.backend.storage.StoredObject;
 import com.example.backend.vo.AvatarUploadVO;
@@ -34,7 +40,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 个人资料实现：昵称规范化与唯一性、乐观锁版本控制、头像对象存储。
+ * 个人资料实现：昵称规范化与唯一性、乐观锁版本控制、头像安全校验 / 审核 / 历史。
  */
 @Slf4j
 @Service
@@ -53,18 +59,27 @@ public class ProfileServiceImpl implements ProfileService {
     private final UserMapper userMapper;
     private final SensitiveWordChecker sensitiveWordChecker;
     private final StorageService storageService;
-    private final MinioProperties minioProperties;
+    private final AvatarUrlResolver avatarUrlResolver;
+    private final AvatarReviewService avatarReviewService;
+    private final AvatarHistoryService avatarHistoryService;
+    private final UserAvatarHistoryMapper avatarHistoryMapper;
     private final long maxAvatarSizeBytes;
 
     public ProfileServiceImpl(UserMapper userMapper,
                               SensitiveWordChecker sensitiveWordChecker,
                               StorageService storageService,
-                              MinioProperties minioProperties,
+                              AvatarUrlResolver avatarUrlResolver,
+                              AvatarReviewService avatarReviewService,
+                              AvatarHistoryService avatarHistoryService,
+                              UserAvatarHistoryMapper avatarHistoryMapper,
                               @Value("${app.profile.avatar.max-size-bytes:5242880}") long maxAvatarSizeBytes) {
         this.userMapper = userMapper;
         this.sensitiveWordChecker = sensitiveWordChecker;
         this.storageService = storageService;
-        this.minioProperties = minioProperties;
+        this.avatarUrlResolver = avatarUrlResolver;
+        this.avatarReviewService = avatarReviewService;
+        this.avatarHistoryService = avatarHistoryService;
+        this.avatarHistoryMapper = avatarHistoryMapper;
         this.maxAvatarSizeBytes = maxAvatarSizeBytes;
     }
 
@@ -78,7 +93,7 @@ public class ProfileServiceImpl implements ProfileService {
     public UserProfileVO updateProfile(long userId, UpdateProfileRequest request) {
         User user = requireUser(userId);
         String nickname = ProfileValidation.requireValidNickname(request.nickname());
-        String normalized = ProfileValidation.normalize(nickname);
+        String normalized = ProfileValidation.requireValidNormalized(nickname);
         if (sensitiveWordChecker.contains(normalized)) {
             throw new BusinessException(ErrorCode.NICKNAME_SENSITIVE, NICKNAME_SENSITIVE_MESSAGE);
         }
@@ -120,7 +135,12 @@ public class ProfileServiceImpl implements ProfileService {
         if (!ProfileValidation.isValidFormat(trimmed)) {
             return new NicknameAvailabilityVO(false, INVALID_FORMAT);
         }
-        String normalized = ProfileValidation.normalize(trimmed);
+        String normalized;
+        try {
+            normalized = ProfileValidation.requireValidNormalized(trimmed);
+        } catch (BusinessException exception) {
+            return new NicknameAvailabilityVO(false, INVALID_FORMAT);
+        }
         if (sensitiveWordChecker.contains(normalized)) {
             return new NicknameAvailabilityVO(false, SENSITIVE);
         }
@@ -134,6 +154,7 @@ public class ProfileServiceImpl implements ProfileService {
     }
 
     @Override
+    @Transactional
     public AvatarUploadVO uploadAvatar(long userId, MultipartFile file, Integer version) {
         if (version == null || version < 0) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "version: 版本不能为空");
@@ -154,34 +175,74 @@ public class ProfileServiceImpl implements ProfileService {
             throw new BusinessException(ErrorCode.AVATAR_TYPE_UNSUPPORTED);
         }
 
-        StoredObject stored = storeTemporary(userId, file, imageType);
-        int updated;
+        byte[] raw;
         try {
-            updated = userMapper.updateAvatar(userId, stored.publicUrl(), currentVersion);
-        } catch (RuntimeException exception) {
-            deleteQuietly(stored.objectKey());
-            throw exception;
+            raw = file.getBytes();
+        } catch (IOException exception) {
+            log.error("头像文件读取失败", exception);
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "头像上传失败，请稍后重试");
         }
-        if (updated == 0) {
-            deleteQuietly(stored.objectKey());
-            throw new BusinessException(ErrorCode.PROFILE_VERSION_CONFLICT, VERSION_CONFLICT_MESSAGE);
+        // 真实解码校验 + 尺寸限制 + 重编码去元数据，不以扩展名或 Content-Type 判定安全
+        ImageSanitizer.SanitizedImage sanitized = ImageSanitizer.sanitize(raw, imageType);
+
+        StoredObject stored = storeObject(userId, sanitized);
+        String avatarUrl = avatarUrlResolver.resolve(stored.objectKey());
+
+        UserAvatarHistory history = new UserAvatarHistory();
+        history.setUserId(userId);
+        history.setObjectKey(stored.objectKey());
+        history.setAvatarUrl(avatarUrl);
+        history.setImageFormat(imageType.extension());
+        history.setFileSize((long) sanitized.bytes().length);
+        history.setWidth(sanitized.width());
+        history.setHeight(sanitized.height());
+        history.setReviewStatus(AvatarReviewStatus.PENDING.name());
+        history.setIsCurrent(0);
+        avatarHistoryMapper.insert(history);
+
+        AvatarReviewService.ReviewOutcome outcome = avatarReviewService.review(
+                imageType.extension(), sanitized.bytes().length, sanitized.bytes());
+        history.setReviewStatus(outcome.status().name());
+        history.setReviewNote(outcome.note());
+        avatarHistoryMapper.updateById(history);
+
+        int resultVersion = currentVersion;
+        if (outcome.status() == AvatarReviewStatus.APPROVED) {
+            int updated;
+            try {
+                updated = userMapper.updateAvatar(userId, avatarUrl, currentVersion);
+            } catch (RuntimeException exception) {
+                cleanupAfterFailure(history);
+                throw exception;
+            }
+            if (updated == 0) {
+                cleanupAfterFailure(history);
+                throw new BusinessException(ErrorCode.PROFILE_VERSION_CONFLICT, VERSION_CONFLICT_MESSAGE);
+            }
+            avatarHistoryMapper.clearCurrent(userId);
+            avatarHistoryMapper.markCurrent(history.getId(), userId);
+            resultVersion = currentVersion + 1;
         }
 
-        deleteOldAvatar(user.getAvatarUrl(), stored.objectKey());
+        avatarHistoryService.enforceLimit(userId);
+
         User latest = userMapper.selectById(userId);
-        LocalDateTime updatedAt = latest == null ? LocalDateTime.now() : latest.getUpdatedAt();
-        return new AvatarUploadVO(stored.publicUrl(), currentVersion + 1, updatedAt);
+        LocalDateTime latestUpdatedAt = latest == null ? LocalDateTime.now() : latest.getUpdatedAt();
+        int latestVersion = latest == null ? resultVersion : versionOf(latest);
+        String currentAvatarUrl = latest == null ? user.getAvatarUrl() : latest.getAvatarUrl();
+        String pendingUrl = outcome.status() == AvatarReviewStatus.APPROVED ? null : avatarUrl;
+        return new AvatarUploadVO(currentAvatarUrl, pendingUrl, outcome.status().name(),
+                String.valueOf(history.getId()), latestVersion, latestUpdatedAt);
     }
 
-    private StoredObject storeTemporary(long userId, MultipartFile file, ImageTypeDetector.ImageType imageType) {
+    private StoredObject storeObject(long userId, ImageSanitizer.SanitizedImage image) {
         Path temporaryFile = null;
         try {
-            temporaryFile = Files.createTempFile("avatar-", "." + imageType.extension());
-            try (InputStream input = file.getInputStream()) {
-                Files.copy(input, temporaryFile, StandardCopyOption.REPLACE_EXISTING);
-            }
-            String objectKey = "avatars/" + userId + "/" + UUID.randomUUID() + "." + imageType.extension();
-            return storageService.upload(temporaryFile, objectKey, imageType.contentType(), false);
+            temporaryFile = Files.createTempFile("avatar-", "." + image.extension());
+            Files.write(temporaryFile, image.bytes());
+            // 不可变对象 Key：UUID，避免不同头像共用 URL 导致 CDN 缓存串图
+            String objectKey = "avatars/" + userId + "/" + UUID.randomUUID() + "." + image.extension();
+            return storageService.upload(temporaryFile, objectKey, image.contentType(), false);
         } catch (IOException exception) {
             log.error("头像临时文件处理失败：userId={}", userId, exception);
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "头像上传失败，请稍后重试");
@@ -196,6 +257,19 @@ public class ProfileServiceImpl implements ProfileService {
         }
     }
 
+    private void cleanupAfterFailure(UserAvatarHistory history) {
+        try {
+            avatarHistoryMapper.deleteById(history.getId());
+        } catch (RuntimeException exception) {
+            log.warn("头像历史回滚失败：id={}", history.getId());
+        }
+        try {
+            storageService.delete(history.getObjectKey());
+        } catch (RuntimeException exception) {
+            log.warn("新头像对象清理失败：objectKey={}", history.getObjectKey());
+        }
+    }
+
     private ImageTypeDetector.ImageType detectImageType(MultipartFile file) {
         try (InputStream input = file.getInputStream()) {
             return ImageTypeDetector.detect(input.readNBytes(12));
@@ -203,43 +277,6 @@ public class ProfileServiceImpl implements ProfileService {
             log.error("头像文件读取失败", exception);
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "头像上传失败，请稍后重试");
         }
-    }
-
-    private void deleteOldAvatar(String avatarUrl, String newObjectKey) {
-        String oldObjectKey = objectKeyOf(avatarUrl);
-        if (oldObjectKey == null || oldObjectKey.equals(newObjectKey)) {
-            return;
-        }
-        try {
-            storageService.delete(oldObjectKey);
-        } catch (RuntimeException exception) {
-            log.warn("旧头像删除失败：objectKey={}, reason={}", oldObjectKey, exception.toString());
-        }
-    }
-
-    private void deleteQuietly(String objectKey) {
-        try {
-            storageService.delete(objectKey);
-        } catch (RuntimeException exception) {
-            log.warn("新头像对象清理失败：objectKey={}, reason={}", objectKey, exception.toString());
-        }
-    }
-
-    private String objectKeyOf(String publicUrl) {
-        if (publicUrl == null || publicUrl.isBlank()) {
-            return null;
-        }
-        String marker = "/" + minioProperties.getBucket() + "/";
-        int index = publicUrl.indexOf(marker);
-        if (index < 0) {
-            return null;
-        }
-        String objectKey = publicUrl.substring(index + marker.length());
-        int queryIndex = objectKey.indexOf('?');
-        if (queryIndex >= 0) {
-            objectKey = objectKey.substring(0, queryIndex);
-        }
-        return objectKey.isBlank() ? null : objectKey;
     }
 
     private void requireNicknameAvailable(String normalized, long userId) {

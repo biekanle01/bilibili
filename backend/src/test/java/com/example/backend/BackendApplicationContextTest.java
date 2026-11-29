@@ -17,6 +17,7 @@ import org.springframework.test.context.TestPropertySource;
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "spring.flyway.enabled=false",
+        "app.jwt.secret=0123456789abcdef0123456789abcdef",
         "app.processing.enabled=false",
         "app.upload.cleanup-initial-delay-ms=3600000",
         "app.upload.cleanup-interval-ms=3600000",

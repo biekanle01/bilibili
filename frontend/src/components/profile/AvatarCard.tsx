@@ -20,6 +20,7 @@ import {
   validateAvatarFile,
   type UploadFailure,
 } from '@/lib/profile-upload'
+import { safeUrl } from '@/lib/safe-url'
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -113,22 +114,36 @@ export default function AvatarCard({
             if (!mountedRef.current) {
               return
             }
+            const extended = result as typeof result & {
+              pendingAvatarUrl?: string | null
+              reviewStatus?: string
+            }
             versionRef.current = result.version
             setProgress(100)
-            queryClient.setQueryData<UserProfileVO>(getGetUserProfileQueryKey(), (old) =>
-              old
-                ? {
-                    ...old,
-                    avatarUrl: result.avatarUrl,
-                    version: result.version,
-                    updatedAt: result.updatedAt,
-                  }
-                : old,
-            )
-            updateUser({ avatarUrl: result.avatarUrl })
+            if (extended.reviewStatus === 'APPROVED' || extended.reviewStatus === undefined) {
+              queryClient.setQueryData<UserProfileVO>(getGetUserProfileQueryKey(), (old) =>
+                old
+                  ? {
+                      ...old,
+                      avatarUrl: result.avatarUrl,
+                      version: result.version,
+                      updatedAt: result.updatedAt,
+                    }
+                  : old,
+              )
+              updateUser({ avatarUrl: result.avatarUrl })
+              setNotice('头像已更新')
+            } else if (extended.reviewStatus === 'REJECTED') {
+              setNotice('头像未通过审核，原有头像保持不变')
+            } else {
+              queryClient.setQueryData<UserProfileVO>(getGetUserProfileQueryKey(), (old) =>
+                old ? { ...old, version: result.version, updatedAt: result.updatedAt } : old,
+              )
+              setNotice('头像已提交审核，审核通过后自动生效')
+            }
+            void queryClient.invalidateQueries({ queryKey: ['avatar-history'] })
             setPendingBlob(null)
             closeCrop()
-            setNotice('头像已更新')
             return
           } catch (error) {
             const mapped = mapUploadError(error)
@@ -226,9 +241,9 @@ export default function AvatarCard({
     <div className="border border-border p-4">
       <div className="mx-auto w-full max-w-[280px]">
         <div className="aspect-square w-full overflow-hidden border border-border bg-muted">
-          {profile.avatarUrl ? (
+          {safeUrl(profile.avatarUrl) ? (
             <img
-              src={profile.avatarUrl}
+              src={safeUrl(profile.avatarUrl)}
               alt={profile.nickname}
               className="h-full w-full object-cover"
             />

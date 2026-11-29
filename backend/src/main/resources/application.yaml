@@ -38,9 +38,41 @@ springdoc:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:f07-local-test-secret-0123456789abcdef}
-    expire-seconds: ${JWT_EXPIRE_SECONDS:86400}
+    # 生产环境必须通过 JWT_SECRET 显式注入，无默认回退密钥
+    secret: ${JWT_SECRET:}
+    expire-seconds: ${JWT_EXPIRE_SECONDS:900}
+    refresh-expire-seconds: ${JWT_REFRESH_EXPIRE_SECONDS:1209600}
     issuer: ${JWT_ISSUER:bilibili-backend}
+  auth:
+    cookie:
+      name: ${AUTH_COOKIE_NAME:bilibili_refresh}
+      path: ${AUTH_COOKIE_PATH:/api/auth}
+      # 生产（HTTPS）必须开启；本地 http 开发默认关闭
+      secure: ${AUTH_COOKIE_SECURE:false}
+      # Lax 可阻止跨站 POST 自动携带 Refresh Cookie
+      same-site: ${AUTH_COOKIE_SAME_SITE:Lax}
+      domain: ${AUTH_COOKIE_DOMAIN:}
+    blacklist-cleanup-interval-ms: ${AUTH_BLACKLIST_CLEANUP_INTERVAL_MS:3600000}
+    blacklist-cleanup-initial-delay-ms: ${AUTH_BLACKLIST_CLEANUP_INITIAL_DELAY_MS:60000}
+    session-cleanup-interval-ms: ${AUTH_SESSION_CLEANUP_INTERVAL_MS:86400000}
+    session-cleanup-initial-delay-ms: ${AUTH_SESSION_CLEANUP_INITIAL_DELAY_MS:300000}
+  password-reset:
+    token-ttl-seconds: ${PASSWORD_RESET_TOKEN_TTL_SECONDS:1800}
+    request-window-seconds: ${PASSWORD_RESET_REQUEST_WINDOW_SECONDS:3600}
+    max-requests-per-user-per-window: ${PASSWORD_RESET_MAX_PER_USER:5}
+    max-requests-per-ip-per-window: ${PASSWORD_RESET_MAX_PER_IP:10}
+    confirm-window-seconds: ${PASSWORD_RESET_CONFIRM_WINDOW_SECONDS:900}
+    max-confirm-attempts-per-ip: ${PASSWORD_RESET_CONFIRM_MAX_ATTEMPTS:20}
+    # 未接入真实发送渠道前保持 false，接口会明确返回 deliveryAvailable=false
+    delivery-enabled: ${PASSWORD_RESET_DELIVERY_ENABLED:false}
+  avatar:
+    # 头像 CDN 根地址；为空时回退 MinIO 直连地址。CDN 需代理存储桶根路径。
+    cdn-base-url: ${AVATAR_CDN_BASE_URL:}
+    max-history-records: ${AVATAR_MAX_HISTORY_RECORDS:20}
+    # manual：新头像进入待审核；approve-all：显式开启自动通过（不推荐）；http：调用外部审核服务
+    review-mode: ${AVATAR_REVIEW_MODE:manual}
+    review-endpoint: ${AVATAR_REVIEW_ENDPOINT:}
+    review-timeout-ms: ${AVATAR_REVIEW_TIMEOUT_MS:5000}
   security:
     bcrypt-strength: ${BCRYPT_STRENGTH:10}
   cors:
@@ -48,6 +80,7 @@ app:
   profile:
     avatar:
       max-size-bytes: ${PROFILE_AVATAR_MAX_SIZE_BYTES:5242880}
+    nickname-backfill-enabled: ${NICKNAME_BACKFILL_ENABLED:true}
   notification:
     sse:
       timeout-ms: ${NOTIFICATION_SSE_TIMEOUT_MS:1800000}

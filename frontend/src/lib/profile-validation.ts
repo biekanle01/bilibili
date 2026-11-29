@@ -1,5 +1,9 @@
 export const NICKNAME_MIN_LENGTH = 2
 export const NICKNAME_MAX_LENGTH = 16
+/**
+ * NFKC 规范化可能把兼容字符展开为多个码点，唯一性字段上限与后端保持一致。
+ */
+export const NICKNAME_NORMALIZED_MAX_LENGTH = 64
 
 /** 与后端一致：禁止换行、制表符等控制字符。 */
 // eslint-disable-next-line no-control-regex
@@ -45,6 +49,10 @@ export function validateNicknameInput(value: string): NicknameValidationResult {
     error = '昵称不能包含换行、制表符等控制字符'
   } else if (length < NICKNAME_MIN_LENGTH || length > NICKNAME_MAX_LENGTH) {
     error = `昵称长度需为 ${NICKNAME_MIN_LENGTH}–${NICKNAME_MAX_LENGTH} 个字符`
+  } else if (
+    countCodePoints(normalizeNickname(trimmed)) > NICKNAME_NORMALIZED_MAX_LENGTH
+  ) {
+    error = '昵称包含过多可展开字符，请更换昵称'
   }
 
   return { valid: error === null, error, trimmed, length }

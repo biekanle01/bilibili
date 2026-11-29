@@ -5,6 +5,7 @@ import SearchBar from '@/components/layout/SearchBar'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/AuthContext'
 import { isAdminUser } from '@/lib/admin-role'
+import { safeUrl } from '@/lib/safe-url'
 
 export default function RootLayout() {
   const location = useLocation()
@@ -46,9 +47,9 @@ export default function RootLayout() {
                     title="个人资料"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    {user.avatarUrl ? (
+                    {safeUrl(user.avatarUrl) ? (
                       <img
-                        src={user.avatarUrl}
+                        src={safeUrl(user.avatarUrl)}
                         alt={user.nickname}
                         className="h-8 w-8 shrink-0 object-cover"
                       />
@@ -109,6 +110,12 @@ export default function RootLayout() {
                     className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
                   >
                     站内通知
+                  </Link>
+                  <Link
+                    to="/settings/sessions"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    登录设备
                   </Link>
                   <Link
                     to="/favorites"

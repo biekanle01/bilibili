@@ -64,6 +64,32 @@ class ProfileValidationTest {
     }
 
     @Test
+    void requireValidNormalized_shouldRecomputeLengthAfterNfkcExpansion() {
+        // 兼容字符在 NFKC 下会展开为多个码点，唯一化长度必须按展开后的结果计算
+        assertThat(ProfileValidation.normalize("㍿㍿")).isEqualTo("株式会社株式会社");
+        assertThat(ProfileValidation.requireValidNormalized("㍿㍿"))
+                .isEqualTo("株式会社株式会社")
+                .hasSize(8);
+        assertThat(ProfileValidation.requireValidNormalized("ＡＢＣ")).isEqualTo("abc");
+    }
+
+    @Test
+    void requireValidNormalized_shouldRejectWhenExpandedBeyondLimit() {
+        String expanded = "㍿".repeat(ProfileValidation.MAX_NORMALIZED_CODE_POINTS / 4 + 1);
+        assertThat(ProfileValidation.codePointLength(ProfileValidation.normalize(expanded)))
+                .isGreaterThan(ProfileValidation.MAX_NORMALIZED_CODE_POINTS);
+        assertThatThrownBy(() -> ProfileValidation.requireValidNormalized(expanded))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void requireValidNormalized_shouldMatchUniqueIndexRule() {
+        // 全角、大小写、空白差异必须归一到同一个唯一键
+        assertThat(ProfileValidation.requireValidNormalized("  Ａlice　Smith "))
+                .isEqualTo(ProfileValidation.requireValidNormalized("alice smith"));
+    }
+
+    @Test
     void truncate_shouldCutByCodePoints() {
         assertThat(ProfileValidation.truncate("abcdefghijklmnopqr", 16)).isEqualTo("abcdefghijklmnop");
         assertThat(ProfileValidation.truncate("short", 16)).isEqualTo("short");

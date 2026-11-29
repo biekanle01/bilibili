@@ -6,8 +6,10 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import AvatarCard from '@/components/profile/AvatarCard'
+import AvatarHistoryCard from '@/components/profile/AvatarHistoryCard'
 import BioField from '@/components/profile/BioField'
 import NicknameField from '@/components/profile/NicknameField'
+import PasswordChangeCard from '@/components/profile/PasswordChangeCard'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/lib/axios'
 import { getToken } from '@/lib/auth-token'
@@ -150,6 +152,21 @@ export default function ProfilePage() {
           </section>
         </div>
       </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <PasswordChangeCard />
+        <section className="border border-border p-4 md:p-6">
+          <h2 className="text-base font-medium">登录设备</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            查看当前账号的登录设备，退出其他设备或全部设备。
+          </p>
+          <Button asChild variant="outline" size="sm" className="mt-4 w-fit">
+            <Link to="/settings/sessions">管理登录设备</Link>
+          </Button>
+        </section>
+      </div>
+
+      <AvatarHistoryCard profile={data} editable={canEditAvatar} />
     </div>
   )
 }

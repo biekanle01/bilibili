@@ -7,7 +7,11 @@ import com.example.backend.common.SensitiveWordChecker;
 import com.example.backend.config.MinioProperties;
 import com.example.backend.dto.UpdateProfileRequest;
 import com.example.backend.entity.User;
+import com.example.backend.mapper.UserAvatarHistoryMapper;
 import com.example.backend.mapper.UserMapper;
+import com.example.backend.service.AvatarHistoryService;
+import com.example.backend.service.AvatarReviewService;
+import com.example.backend.storage.AvatarUrlResolver;
 import com.example.backend.storage.StorageService;
 import com.example.backend.vo.UserProfileVO;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +45,8 @@ class ProfileServiceImplTest {
         userMapper = mock(UserMapper.class);
         storageService = mock(StorageService.class);
         profileService = new ProfileServiceImpl(userMapper, new SensitiveWordChecker(), storageService,
-                minioProperties(), MAX_AVATAR_SIZE);
+                mock(AvatarUrlResolver.class), mock(AvatarReviewService.class),
+                mock(AvatarHistoryService.class), mock(UserAvatarHistoryMapper.class), MAX_AVATAR_SIZE);
     }
 
     @Test
