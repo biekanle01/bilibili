@@ -72,6 +72,12 @@ export default function RootLayout() {
                     投稿
                   </Link>
                   <Link
+                    to="/submissions"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    我的投稿
+                  </Link>
+                  <Link
                     to="/following"
                     className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
                   >

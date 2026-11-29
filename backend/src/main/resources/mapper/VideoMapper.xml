@@ -95,6 +95,7 @@
             processing_error = NULL,
             processing_completed_at = NOW()
         WHERE id = #{id}
+          AND is_deleted = 0
     </update>
 
     <update id="markProcessingFailed">
@@ -103,6 +104,7 @@
             processing_error = #{error}
         WHERE id = #{id}
           AND processing_status = 'PROCESSING'
+          AND is_deleted = 0
     </update>
 
     <select id="countPublishedByUserId" resultType="long">
@@ -132,5 +134,71 @@
           AND processing_status = 'COMPLETED'
         ORDER BY created_at DESC, id DESC
     </select>
+
+    <select id="selectManagedVideos" resultType="com.example.backend.dto.VideoManagementRow">
+        SELECT v.id,
+               v.title,
+               v.description,
+               v.cover_url,
+               v.duration_sec,
+               v.play_count,
+               (SELECT COUNT(*)
+                FROM video_like l
+                WHERE l.video_id = v.id
+                  AND l.is_deleted = 0) AS like_count,
+               v.category_id,
+               v.processing_status,
+               v.processing_error,
+               v.created_at
+        FROM video v
+        WHERE v.user_id = #{userId}
+          AND v.is_deleted = 0
+        <if test="status != null and status != ''">
+            AND v.processing_status = #{status}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND v.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
+        </if>
+        ORDER BY v.created_at DESC, v.id DESC
+    </select>
+
+    <select id="selectManagedVideo" resultType="com.example.backend.dto.VideoManagementRow">
+        SELECT v.id,
+               v.title,
+               v.description,
+               v.cover_url,
+               v.duration_sec,
+               v.play_count,
+               (SELECT COUNT(*)
+                FROM video_like l
+                WHERE l.video_id = v.id
+                  AND l.is_deleted = 0) AS like_count,
+               v.category_id,
+               v.processing_status,
+               v.processing_error,
+               v.created_at
+        FROM video v
+        WHERE v.id = #{id}
+          AND v.user_id = #{userId}
+          AND v.is_deleted = 0
+    </select>
+
+    <update id="updateManagedVideo">
+        UPDATE video
+        SET title       = #{title},
+            description = #{description},
+            category_id = #{categoryId}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND is_deleted = 0
+    </update>
+
+    <update id="softDeleteManagedVideo">
+        UPDATE video
+        SET is_deleted = 1
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND is_deleted = 0
+    </update>
 
 </mapper>

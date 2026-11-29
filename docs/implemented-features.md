@@ -30,6 +30,7 @@
 | F-13 | 弹幕系统 | 已完成（MVP） | danmu.js 渲染、滚动/顶部/底部弹幕、时间分段加载、发送/颜色/字号、开关/透明度/显示区域、设置持久化、本人删除、举报接口、频率与敏感词限制 |
 | F-14 | 观看历史 | 已完成 | 登录用户自动记录/更新观看进度、服务端历史跨设备恢复、观看历史分页页、继续观看、删除单条与清空、匿名用户沿用本地进度记忆 |
 | F-15 | UP 主主页与关注系统 | 已完成 | 公开个人主页、UP 主投稿分页、关注/取消关注、我的关注、我的粉丝、视频与评论入口、上传任务自动清理调度 |
+| F-16 | 个人投稿管理 | 已完成 | 我的投稿分页/状态筛选/标题搜索、投稿标题/简介/分类编辑、投稿删除与媒体清理、处理状态展示与自动刷新 |
 
 ---
 
@@ -163,6 +164,7 @@
 | `V12__create_video_danmaku_tables.sql` | `video_danmaku`、`video_danmaku_report` 表与时间窗口/用户维度索引 |
 | `V13__create_video_watch_history_table.sql` | `video_watch_history` 表、`(user_id, video_id)` 唯一索引、用户最后观看时间联合索引 |
 | `V14__add_video_owner_and_user_follow.sql` | `video.user_id` 与投稿归属回填、`app_user.bio`、用户投稿索引、`user_follow` 表与关注/粉丝索引 |
+| `V15__add_video_management_index.sql` | 我的投稿列表 `(user_id, is_deleted, created_at DESC, id DESC)` 索引 |
 
 数据表：
 
@@ -179,6 +181,7 @@
 - `user_follow`：关注者 ID、被关注者 ID、关注时间、更新时间、逻辑删除；`(follower_id, following_id)` 唯一，CHECK 禁止自关注。
 - `video.user_id`：投稿用户 ID；可确认归属的历史上传视频按 `video_upload_task.video_id` 回填，种子视频保留 NULL。
 - `app_user.bio`：个人简介，当前仅用于个人主页展示，未提供编辑入口。
+- `video`：投稿归属 `user_id`；F-16 新增 `(user_id, is_deleted, created_at DESC, id DESC)` 管理列表索引。
 
 统一约定：
 
@@ -227,7 +230,7 @@
 | `BCRYPT_STRENGTH` | 默认 `10`，范围 4–31 |
 | CORS | 允许 `http://localhost:5173`，`Authorization` 头已放行 |
 | 公开接口 | 登录、注册、视频 GET（含搜索/筛选）、分类 GET、播放量 POST、评论 GET、点赞/收藏状态 GET、个人主页 GET、用户投稿 GET、OpenAPI |
-| 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE、收藏 POST/DELETE、我的收藏 GET、视频上传 init/complete/cancel |
+| 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE、收藏 POST/DELETE、我的收藏 GET、视频上传 init/complete/cancel、观看历史、我的关注/粉丝、我的投稿、视频 PUT/DELETE |
 | Token 存储 | `localStorage`，存在 XSS 窃取风险；已约束不使用 `dangerouslySetInnerHTML` |
 
 ---
@@ -237,7 +240,7 @@
 - 后端分层：`controller` / `service` / `mapper` / `entity` / `dto` / `vo` / `common` / `config` / `security`。
 - 前端：`pages` / `components` / `contexts` / `lib` / `api/generated`。
 - OpenAPI：`/v3/api-docs`、`/swagger-ui.html`，声明 `bearerAuth`。
-- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite`、`category`、`upload`、`danmaku`、`history`、`space`、`follow` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
+- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite`、`category`、`upload`、`danmaku`、`history`、`space`、`follow`、`submission` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
 - Axios：统一实例，请求自动携带 Bearer Token，响应统一解包 `data`。
 
 ---
@@ -277,13 +280,13 @@ npm run api:generate
 
 | 范围 | 命令 | 当前结果 |
 |---|---|---|
-| 后端单元测试 | `mvn test`（后端目录） | 283 个用例通过 |
-| 前端单元测试 | `npm run test`（前端目录） | 177 个用例通过 |
+| 后端单元测试 | `mvn test`（后端目录） | 305 个用例通过 |
+| 前端单元测试 | `npm run test`（前端目录） | 185 个用例通过 |
 | 前端构建 | `npm run build` | 通过 |
 | 浏览器联调 | 投稿上传、处理状态轮询、转码后详情播放；首页分类、搜索、点赞/收藏、评论、资料；播放器播放/倍速/进度恢复/快捷键/移动端布局；处理中/处理失败页面（Mock 接口验证）；F-13 弹幕显示、开关、透明度持久化、发送与本人删除 | 已通过（F-13 部分人工验收待补） |
 
-后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传、处理成功/失败/中断恢复/产物清理、未完成视频不可见、观看历史新增/更新幂等/分页排序/用户隔离/删除与清空/非法进度、个人主页匿名访问/投稿归属/分页、关注/取关/自关注/粉丝列表方向/统计与状态、上传任务清理调度。
-前端测试覆盖：格式化、Token/登录态、401 判定、回跳、表单校验、昵称、上传与重试、收藏、搜索、视频文件与投稿表单校验、播放器动作/进度记忆/快捷键/状态解析/播放量幂等、弹幕数据转换与设置持久化、观看历史同步节流/乱序保护/恢复优先级/失败降级/列表缓存更新、关注状态乐观更新与分页参数。
+后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传、处理成功/失败/中断恢复/产物清理、未完成视频不可见、观看历史新增/更新幂等/分页排序/用户隔离/删除与清空/非法进度、个人主页匿名访问/投稿归属/分页、关注/取关/自关注/粉丝列表方向/统计与状态、上传任务清理调度、我的投稿列表/编辑/删除/所有权/媒体清理失败降级。
+前端测试覆盖：格式化、Token/登录态、401 判定、回跳、表单校验、昵称、上传与重试、收藏、搜索、视频文件与投稿表单校验、播放器动作/进度记忆/快捷键/状态解析/播放量幂等、弹幕数据转换与设置持久化、观看历史同步节流/乱序保护/恢复优先级/失败降级/列表缓存更新、关注状态乐观更新与分页参数、投稿状态映射与列表缓存更新。
 
 ---
 
@@ -611,7 +614,61 @@ npm run api:generate
 - 索引检查：`video_upload_task` 现有 `(status, expires_at)` 已匹配 `status = 'PENDING' AND expires_at < ? ORDER BY expires_at`，无需新增。
 - 新增索引：`video(user_id, is_deleted, processing_status, created_at DESC, id DESC)`、`user_follow(follower_id, is_deleted, created_at DESC, id DESC)`、`user_follow(following_id, is_deleted, created_at DESC, id DESC)`；主键与唯一索引覆盖关系判断。
 
-## 22. 已知限制与后续可扩展
+## 22. 个人投稿管理（F-16）
+
+### 22.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/users/me/submissions?page=1&size=10&status=&keyword=` | Bearer JWT | 当前用户投稿分页，支持状态筛选与标题搜索 |
+| PUT | `/api/videos/{videoId}` | Bearer JWT | 编辑自己投稿的标题、简介与分类 |
+| DELETE | `/api/videos/{videoId}` | Bearer JWT | 删除自己的投稿，逻辑删除并清理独占媒体对象 |
+
+### 22.2 我的投稿列表
+
+- 只按 JWT 当前用户 ID 查询，不接受前端传入用户 ID。
+- 返回封面、标题、简介、时长、播放量、点赞量、分类、处理状态、失败原因与创建时间。
+- 默认按 `created_at DESC, id DESC`；支持 `PENDING/PROCESSING/COMPLETED/FAILED` 状态筛选与标题关键词搜索，筛选变化时前端重置到第 1 页。
+- 点赞量通过 `video_like` 子查询返回，避免 N+1。
+- 列表包含处理中、处理失败等未发布投稿；已逻辑删除的视频不再出现。
+- 状态完全复用 F-10/F-11 的 `VideoProcessingStatus`：
+  - `PENDING` → 待处理；
+  - `PROCESSING` → 转码中；
+  - `COMPLETED` → 已发布；
+  - `FAILED` → 处理失败。
+- “上传中”只存在于预签名直传阶段，此时尚未创建视频记录，因此不会出现在投稿列表。
+
+### 22.3 投稿编辑
+
+- 仅允许修改标题、简介和分类；视频 ID、上传者、处理状态、播放量、点赞数、媒体地址等字段不可修改。
+- 后端从 JWT 获取当前用户 ID，并通过 `user_id` 校验所有权；他人的投稿返回 403，不存在或已删除返回 404。
+- 标题 1–120 个字符、简介最多 2000 个字符、分类必须存在；标题或简介命中敏感词时返回 `40003`。
+- `PROCESSING` 状态下暂不允许编辑，返回 400；其余状态可编辑。
+- 保存后失效我的投稿、首页/搜索、视频详情、UP 主投稿与个人主页缓存。
+
+### 22.4 投稿删除与媒体清理
+
+- 所有权校验通过后，先执行 `video.is_deleted = 1` 的逻辑删除；删除后公开列表、个人主页、详情、评论、弹幕、点赞/收藏状态与观看历史均按既有视频可见性规则不可访问。
+- 数据库删除成功后再尽力删除该视频独占的 MinIO 对象：
+  - 原始上传对象：`videos/uploads/{userId}/...`；
+  - 转码视频：`videos/processed/{videoId}/...`；
+  - 生成封面：`covers/generated/{videoId}/...`。
+- 只删除能通过用户 ID / 视频 ID 前缀确认归属的对象；外部封面、其他视频对象与共享文件不会被删除。
+- 对象删除失败只记录日志，不回滚已提交的数据库删除；软删除记录保留对象 Key，便于后续排查或人工清理。
+- 删除处理中视频：处理任务的领取与处理结果更新均带 `is_deleted = 0` 条件；若视频在处理过程中被删除，完成更新影响 0 行，处理服务会清理本次新生成的转码与封面对象。
+- 评论、点赞、收藏、弹幕、观看历史记录不跨用户物理清理，依赖既有视频可见性规则保证不可访问；不修改其他用户账号或无关数据。
+- 上传任务记录保留用于审计；重复删除返回 404，不会产生 500 或重复副作用。
+- 前端删除前通过确认弹窗明确提示不可恢复，成功后立即移除列表项并失效相关缓存。
+
+### 22.5 前端
+
+- 新增 `/submissions`：筛选、标题搜索、服务端分页、加载/空态/错误态。
+- 列表存在 `PENDING` / `PROCESSING` 投稿时每 5 秒刷新列表；全部结束后停止轮询。
+- 编辑使用受控 Dialog：标题、简介、分类，复用上传表单校验；保存中禁用提交，失败显示明确错误。
+- 删除使用 AlertDialog 二次确认；成功或失败均有反馈。
+- Header 用户菜单与个人资料页新增“我的投稿”入口。
+
+## 23. 已知限制与后续可扩展
 
 已明确不做：
 
@@ -626,7 +683,9 @@ npm run api:generate
 - 弹幕点赞/搜索/图片/语音、实时多人推送、弹幕屏蔽词、管理员审核后台。
 - 点赞/收藏用户列表、通知、防刷与风控、收藏夹分组。
 - 全文检索、拼音搜索、搜索热词与搜索历史。
-- 投稿封面自定义、断点续传、上传内容审核、原始视频对象自动清理、手动重试接口。
+- 投稿封面自定义/替换、断点续传、上传内容审核、原始视频对象自动清理、手动重试接口。
+- 投稿处理失败后的自动重试入口、重新上传、批量删除、投稿审核与后台管理。
+- 删除媒体对象失败后的自动重试任务（当前仅记录日志并保留软删除记录中的对象 Key）。
 - 观看历史批量选择删除、历史搜索、观看统计图表、推荐算法、多设备实时同步、未登录历史迁移、复杂观看时长统计。
 - 关注通知、互关标记、关注推荐、粉丝分组、拉黑与隐私设置、关注/粉丝管理后台；个人简介暂无编辑入口。
 

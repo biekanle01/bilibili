@@ -53,7 +53,7 @@ npm run api:generate # Orval from http://localhost:8080/v3/api-docs (backend mus
 
 - Before writing or changing frontend UI, load the project `shadcn` skill and check context with `npx shadcn@latest info --json` from `frontend/`.
 - Project: Vite + React 19 + Tailwind v4 (`src/index.css`), base `radix`, style `radix-nova`, icons `lucide-react`, alias `@`.
-- Add components with the CLI (`npx shadcn@latest add <name>`) into `src/components/ui`; never hand-roll UI that shadcn already provides. Installed: `alert`, `button`, `card`, `pagination`, `skeleton`.
+- Add components with the CLI (`npx shadcn@latest add <name>`) into `src/components/ui`; never hand-roll UI that shadcn already provides. Installed: `alert`, `alert-dialog`, `badge`, `button`, `card`, `dialog`, `field`, `input`, `label`, `pagination`, `popover`, `progress`, `select`, `separator`, `skeleton`, `slider`, `switch`, `textarea`.
 - Run `npx shadcn@latest docs <component>` before using or debugging a component.
 - Prefer composition and built-in variants over custom styles: semantic tokens (`bg-primary`, `text-muted-foreground`), `gap-*` instead of `space-y-*`, `size-*`, `truncate`, and `cn()`; no manual `dark:` color overrides or z-index on overlays.
 - Forms use `FieldGroup`/`Field`; overlays require a Title; use `Skeleton` for loading and `Alert` for callouts.
@@ -72,5 +72,5 @@ npm run api:generate # Orval from http://localhost:8080/v3/api-docs (backend mus
 ## Security & Configuration
 
 - sensible defaults exist for MySQL (`root/root`) and MinIO (`bilibili/bilibili123456`).
-- Public endpoints: auth, video GET (search/filter), category GET, play POST, comment GET, like/favorite-status GET, user space/videos GET, OpenAPI. Everything else requires Bearer JWT (favorite writes, `/api/users/me/favorites`, follow writes, `/api/users/me/following`, `/api/users/me/followers`, and all video upload endpoints).
+- Public endpoints: auth, video GET (search/filter), category GET, play POST, comment GET, like/favorite-status GET, user space/videos GET, OpenAPI. Everything else requires Bearer JWT (favorite writes, `/api/users/me/favorites`, follow writes, `/api/users/me/following`, `/api/users/me/followers`, `/api/users/me/submissions`, video PUT/DELETE, and all video upload endpoints).
 - Never log passwords, tokens, or secrets; keep responses free of stack traces and DB errors.

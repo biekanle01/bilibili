@@ -2,6 +2,7 @@ package com.example.backend.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.example.backend.dto.VideoManagementRow;
 import com.example.backend.entity.Video;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -79,4 +80,31 @@ public interface VideoMapper extends BaseMapper<Video> {
      * 分页查询用户已发布的公开视频，按发布时间倒序。
      */
     Page<Video> selectPublishedByUserId(Page<Video> page, @Param("userId") long userId);
+
+    /**
+     * 分页查询当前用户的全部投稿，支持状态筛选与标题搜索。
+     */
+    Page<VideoManagementRow> selectManagedVideos(Page<VideoManagementRow> page,
+                                                 @Param("userId") long userId,
+                                                 @Param("status") String status,
+                                                 @Param("keyword") String keyword);
+
+    /**
+     * 查询当前用户的一条投稿管理信息。
+     */
+    VideoManagementRow selectManagedVideo(@Param("id") long id, @Param("userId") long userId);
+
+    /**
+     * 条件更新投稿基础信息，仅允许所有者修改。
+     */
+    int updateManagedVideo(@Param("id") long id,
+                           @Param("userId") long userId,
+                           @Param("title") String title,
+                           @Param("description") String description,
+                           @Param("categoryId") long categoryId);
+
+    /**
+     * 条件逻辑删除投稿，仅允许所有者删除。
+     */
+    int softDeleteManagedVideo(@Param("id") long id, @Param("userId") long userId);
 }
