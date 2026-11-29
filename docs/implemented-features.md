@@ -187,7 +187,7 @@
 - `video_watch_history`：用户 ID、视频 ID、最后观看进度、视频总时长、最后观看时间、首次观看时间、更新时间、逻辑删除；`(user_id, video_id)` 唯一。
 - `user_follow`：关注者 ID、被关注者 ID、关注时间、更新时间、逻辑删除；`(follower_id, following_id)` 唯一，CHECK 禁止自关注。
 - `video.user_id`：投稿用户 ID；可确认归属的历史上传视频按 `video_upload_task.video_id` 回填，种子视频保留 NULL。
-- `app_user.bio`：个人简介，当前仅用于个人主页展示，未提供编辑入口。
+- `app_user.bio`：个人简介，个人主页展示，资料页可编辑（F-20，最多 200 字符）。
 - `video`：投稿归属 `user_id`；F-16 新增 `(user_id, is_deleted, created_at DESC, id DESC)` 管理列表索引。
 - `app_user.role`（V17）：`VARCHAR(20) NOT NULL DEFAULT 'USER'`，取值 `USER` / `ADMIN`；注册固定写入 `USER`，首次管理员由非 Flyway 脚本手动提升。
 - `video_comment.parent_comment_id`（V16）：可空；顶层评论为 `NULL`，回复评论指向被回复评论主键；未新增索引，父评论按主键批量读取。
@@ -916,6 +916,6 @@ npm run api:generate
 - 投稿处理失败后的自动重试入口、重新上传、批量删除、投稿审核与后台管理。
 - 删除媒体对象失败后的自动重试任务（当前仅记录日志并保留软删除记录中的对象 Key）。
 - 观看历史批量选择删除、历史搜索、观看统计图表、推荐算法、多设备实时同步、未登录历史迁移、复杂观看时长统计。
-- 互关标记、关注推荐、粉丝分组、拉黑与隐私设置、关注/粉丝管理后台；个人简介暂无编辑入口。
+- 互关标记、关注推荐、粉丝分组、拉黑与隐私设置、关注/粉丝管理后台。
 
 后续候选功能（未实现）：HLS/多清晰度、封面编辑、收藏夹分组、全文检索、通知实时推送与免打扰设置、完整运营后台（用户管理/弹幕全局检索）。
