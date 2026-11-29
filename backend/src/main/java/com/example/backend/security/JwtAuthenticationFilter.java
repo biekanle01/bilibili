@@ -59,8 +59,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
             List<SimpleGrantedAuthority> authorities = new ArrayList<>();
             authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
-            // 角色每次请求都从数据库读取，管理员被降级后旧 Token 立即失效
-            if (UserRole.ADMIN.name().equals(user.getRole())) {
+            // 角色每次请求都从数据库读取，角色被降级后旧 Token 立即失效
+            if (UserRole.SUPER_ADMIN.name().equals(user.getRole())) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
+                authorities.add(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"));
+            } else if (UserRole.ADMIN.name().equals(user.getRole())) {
                 authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
             }
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(

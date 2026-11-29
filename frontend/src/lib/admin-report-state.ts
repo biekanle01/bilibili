@@ -1,7 +1,6 @@
 import type {
   ListAdminDanmakuReportsParams,
   ReviewDanmakuReportRequest,
-  UserVO,
 } from '@/api/generated/model'
 
 export const REPORT_PAGE_SIZE = 20
@@ -22,11 +21,6 @@ const STATUS_BADGE_VARIANTS: Record<ReportStatus, 'secondary' | 'destructive' | 
   PENDING: 'secondary',
   APPROVED: 'destructive',
   REJECTED: 'outline',
-}
-
-/** 管理员身份只认服务端返回的角色字段，前端校验仅用于隐藏入口。 */
-export function isAdminUser(user: UserVO | null | undefined): boolean {
-  return user?.role === 'ADMIN'
 }
 
 export function parseReportPage(value: string | null): number {

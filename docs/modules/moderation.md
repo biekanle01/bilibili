@@ -4,20 +4,21 @@
 
 本模块负责最小化的内容治理能力：
 
-- `app_user.role` 最小角色体系（`USER` / `ADMIN`）。
-- `/api/admin/**` 管理员鉴权边界。
+- `app_user.role` 角色体系（`USER` / `ADMIN` / `SUPER_ADMIN`）。
+- `/api/admin/**` 管理员鉴权边界与超级管理员专属接口。
+- 管理员后台独立布局、菜单、首页统计与管理员只读列表（F-27 基础框架）。
 - 管理员弹幕举报分页、筛选、详情与审核。
 - 审核成立时逻辑删除弹幕，驳回时保留。
 - 审核并发控制与审核信息记录。
 
-不包含：完整运营后台、用户管理、视频审核、弹幕全局检索、举报统计、审计日志、可视化角色授权。
+不包含：用户管理、视频审核、评论与弹幕全局管理、举报全量管理、操作审计、可视化角色授权。
 
 ## 2. 技术选型
 
 | 技术 | 用途 |
 |---|---|
-| Spring Security `hasRole("ADMIN")` | 管理员接口保护 |
-| JWT 过滤器 + 数据库角色 | 每次请求重建 `ROLE_USER` / `ROLE_ADMIN` |
+| Spring Security 角色匹配 | 管理员接口与超级管理员专属接口保护 |
+| JWT 过滤器 + 数据库角色 | 每次请求重建 `ROLE_USER` / `ROLE_ADMIN` / `ROLE_SUPER_ADMIN` |
 | MyBatis-Plus + 条件 UPDATE | 举报审核与并发控制 |
 | React 路由守卫 | 前端入口隐藏与误入拦截 |
 | TanStack Query | 举报列表、详情与审核后刷新 |
@@ -26,20 +27,24 @@
 
 ### 3.1 角色来源
 
-- `app_user.role` 默认 `USER`，取值 `USER` / `ADMIN`。
-- 注册接口固定写入 `USER`，不接受客户端传入角色。
+- `app_user.role` 默认 `USER`，取值 `USER` / `ADMIN` / `SUPER_ADMIN`。
+- 注册接口固定写入 `USER`，不接受客户端传入角色；F-27 不新增迁移，复用 `VARCHAR(20)` 字段。
 - JWT 只保存 `userId`，不保存角色。
 - `JwtAuthenticationFilter` 每次请求根据 `userId` 从数据库读取用户：
   - 所有有效用户授予 `ROLE_USER`。
   - `role = ADMIN` 额外授予 `ROLE_ADMIN`。
+  - `role = SUPER_ADMIN` 同时授予 `ROLE_ADMIN` 与 `ROLE_SUPER_ADMIN`。
 - 因此角色变更即时生效，旧 Token 不会保留已撤销的管理员权限。
 
 ### 3.2 鉴权边界
 
-- `SecurityConfig`：`/api/admin/**` 要求 `ROLE_ADMIN`。
+- `SecurityConfig`：
+  - `/api/admin/administrators/**` 要求 `ROLE_SUPER_ADMIN`，且必须声明在通用规则之前。
+  - 其余 `/api/admin/**` 要求 `ROLE_ADMIN` 或 `ROLE_SUPER_ADMIN`。
 - 未登录：401 / `40101`，由 `RestAuthenticationEntryPoint` 输出。
-- 已登录非管理员：403 / `40301`，由 `RestAccessDeniedHandler` 输出。
+- 已登录无权限：403 / `40301`，由 `RestAccessDeniedHandler` 输出。
 - 管理员接口与公开接口无交集；新增管理端点放在 `/api/admin/**` 下即可自动受保护。
+- 角色只取自数据库，普通用户修改请求参数、请求体或 JWT 内容无法提权。
 
 ### 3.3 举报审核流程
 
@@ -70,10 +75,13 @@
 
 ### 3.5 前端
 
-- 路由 `/admin/danmaku-reports`、`/admin/danmaku-reports/:id` 由 `AdminRouteGuard` 保护：
-  - 未登录跳登录。
-  - 非 `ADMIN` 展示“无权访问”。
-- Header“举报审核”入口仅管理员可见。
+- 管理后台使用独立 `/admin` 布局：左侧菜单、顶部面包屑、管理员信息、退出登录和内容区。
+- 路由 `/admin`、`/admin/users`、`/admin/videos`、`/admin/interactions`、`/admin/danmaku-reports` 由 `AdminRouteGuard` 保护：
+  - 未登录跳登录并携带回跳地址。
+  - 非管理员展示“无权访问”。
+- `/admin/administrators` 额外由 `SuperAdminRouteGuard` 限制为 `SUPER_ADMIN`；后端同步限制接口。
+- 用户管理、视频管理、评论与弹幕管理为标注“待开放”的占位页；举报管理复用弹幕举报审核页面。
+- Header“管理后台”入口仅管理员可见。
 - 列表支持状态筛选、关键词搜索、URL 状态同步、分页、加载/空态/错误重试；桌面表格 + 移动卡片。
 - 详情展示举报人、弹幕、视频、原因与审核信息；`PENDING` 时可填写备注并提交“举报成立/驳回”，使用 `AlertDialog` 二次确认。
 - 前端守卫只用于入口隐藏和误入拦截，最终权限以后端为准。
@@ -118,7 +126,7 @@ sequenceDiagram
 
 主要表：
 
-- `app_user.role`：`VARCHAR(20) NOT NULL DEFAULT 'USER'`，`USER` / `ADMIN`。
+- `app_user.role`：`VARCHAR(20) NOT NULL DEFAULT 'USER'`，`USER` / `ADMIN` / `SUPER_ADMIN`；无新增迁移。
 - `video_danmaku_report`：举报与审核信息。
   - `status`：`PENDING` / `APPROVED` / `REJECTED`
   - `reviewer_user_id`、`reviewed_at`、`review_note`
@@ -132,9 +140,11 @@ sequenceDiagram
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| GET | `/api/admin/danmaku-reports` | ROLE_ADMIN | 举报分页与筛选 |
-| GET | `/api/admin/danmaku-reports/{id}` | ROLE_ADMIN | 举报详情 |
-| PUT | `/api/admin/danmaku-reports/{id}/review` | ROLE_ADMIN | 审核 |
+| GET | `/api/admin/dashboard` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 管理首页统计与最近动态 |
+| GET | `/api/admin/administrators` | ROLE_SUPER_ADMIN | 管理员账号只读列表 |
+| GET | `/api/admin/danmaku-reports` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 举报分页与筛选 |
+| GET | `/api/admin/danmaku-reports/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 举报详情 |
+| PUT | `/api/admin/danmaku-reports/{id}/review` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 审核 |
 
 完整参数、VO 字段与错误码见 [api.md](../api.md) §3.12。
 
@@ -142,16 +152,17 @@ sequenceDiagram
 
 | 层 | 文件 |
 |---|---|
-| Controller | `backend/src/main/java/com/example/backend/controller/AdminDanmakuReportController.java` |
-| Service | `service/AdminDanmakuReportService.java`、`service/impl/AdminDanmakuReportServiceImpl.java` |
+| Controller | `controller/AdminDanmakuReportController.java`、`controller/AdminDashboardController.java`、`controller/AdminAdministratorController.java` |
+| Service | `service/AdminDanmakuReportService.java`、`AdminDashboardService.java`、`AdminAdministratorService.java` 及对应 `service/impl/` |
 | 安全 | `config/SecurityConfig.java`、`security/JwtAuthenticationFilter.java`、`security/RestAccessDeniedHandler.java`、`security/RestAuthenticationEntryPoint.java` |
 | 角色/状态 | `common/UserRole.java`、`common/DanmakuReportStatus.java`、`common/ErrorCode.java` |
-| 数据 | `entity/VideoDanmakuReport.java`、`mapper/VideoDanmakuReportMapper.java`、`resources/mapper/VideoDanmakuReportMapper.xml` |
-| DTO/VO | `dto/DanmakuReportQuery.java`、`dto/AdminDanmakuReportRow.java`、`dto/ReviewDanmakuReportRequest.java`、`vo/AdminDanmakuReportVO.java` |
-| 迁移/脚本 | `backend/src/main/resources/db/migration/V17__add_danmaku_report_moderation.sql`、`backend/src/main/resources/db/admin/grant-admin.sql` |
-| 前端守卫 | `frontend/src/components/admin/AdminRouteGuard.tsx` |
-| 前端页面 | `frontend/src/pages/admin/AdminDanmakuReportsPage.tsx`、`AdminDanmakuReportDetailPage.tsx` |
-| 前端逻辑 | `frontend/src/lib/admin-report-state.ts` |
+| 数据 | `entity/VideoDanmakuReport.java`、`mapper/VideoDanmakuReportMapper.java`、`resources/mapper/VideoDanmakuReportMapper.xml`、`mapper/AdminDashboardMapper.java`、`resources/mapper/AdminDashboardMapper.xml` |
+| DTO/VO | `dto/DanmakuReportQuery.java`、`dto/AdminDanmakuReportRow.java`、`dto/AdminDashboardStatisticsRow.java`、`dto/AdminRecentUserRow.java`、`dto/AdminRecentVideoRow.java`、`dto/ReviewDanmakuReportRequest.java`、`vo/AdminDanmakuReportVO.java`、`vo/AdminDashboardVO.java`、`vo/AdminAccountVO.java` |
+| 迁移/脚本 | `db/migration/V17__add_danmaku_report_moderation.sql`、`db/admin/grant-admin.sql`、`db/admin/grant-super-admin.sql` |
+| 前端守卫 | `frontend/src/components/admin/AdminRouteGuard.tsx`、`SuperAdminRouteGuard.tsx` |
+| 前端布局 | `frontend/src/layouts/AdminLayout.tsx` |
+| 前端页面 | `frontend/src/pages/admin/AdminDashboardPage.tsx`、`AdminPlaceholderPage.tsx`、`AdminAdministratorsPage.tsx`、`AdminDanmakuReportsPage.tsx`、`AdminDanmakuReportDetailPage.tsx` |
+| 前端逻辑 | `frontend/src/lib/admin-role.ts`、`frontend/src/lib/admin-nav.ts`、`frontend/src/lib/admin-report-state.ts`、`frontend/src/api/admin-dashboard.ts` |
 | 入口 | `frontend/src/layouts/RootLayout.tsx`、`frontend/src/router/index.tsx` |
 
 ## 9. 模块依赖
@@ -163,10 +174,10 @@ sequenceDiagram
 
 ## 10. 当前限制
 
-- 只有 `USER` / `ADMIN` 单值角色，无独立角色表、权限表、审计表。
-- 首个管理员需要运维手动执行 `grant-admin.sql`，应用不自动执行，脚本不建号、不含密码。
+- 只有 `USER` / `ADMIN` / `SUPER_ADMIN` 单值角色，无独立角色表、权限表、审计表。
+- 管理员与超级管理员需要运维分别执行 `grant-admin.sql` / `grant-super-admin.sql`，应用不自动执行，脚本不建号、不含密码。
 - 无可视化授权/撤销、无角色变更审计。
-- 无完整运营后台：用户管理、视频审核、弹幕全局检索、举报统计。
+- 管理后台仅完成基础框架：用户管理、视频管理、评论与弹幕管理、举报全量管理与操作审计未实现。
 - 普通用户举报入口已由 F-19 补齐（弹幕列表举报按钮与举报 Dialog）；举报人身份由 JWT 确定。
 - 后端 `reason` 仍为自由文本；前端 F-19 提供六类固定选项，未做后端枚举约束，`reason` 筛选为精确匹配。
 - `V17` 只修改 `status` 注释，未转换历史 `ACCEPTED` 数据；是否存在待核实。
@@ -174,7 +185,7 @@ sequenceDiagram
 
 ## 11. 改造注意事项
 
-- 扩展为多角色/权限体系需新增关联表，不能直接改变 `app_user.role` 语义；同步调整 `JwtAuthenticationFilter`、`SecurityConfig`、前端 `AdminRouteGuard`。
+- 继续扩展为多角色/权限体系需新增关联表，不能直接改变 `app_user.role` 语义；同步调整 `JwtAuthenticationFilter`、`SecurityConfig`、前端 `AdminRouteGuard` / `SuperAdminRouteGuard` 与 `/admin` 菜单。
 - 修改审核状态枚举需同步 `DanmakuReportStatus`、数据库注释/数据迁移、前端展示与测试。
 - `APPROVED` 的删除逻辑与弹幕模块共享逻辑删除规范，修改时需同时检查 `VideoDanmakuMapper` 与弹幕查询。
 - 增加审核通知需要接入通知模块的事件发布。

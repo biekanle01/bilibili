@@ -120,7 +120,7 @@ erDiagram
 | `nickname_normalized` | VARCHAR(20) | NOT NULL，UNIQUE `uk_user_nickname_normalized` | NFKC + 小写 + 空白折叠；`V6` 回填用 LOWER(TRIM) |
 | `avatar_url` | VARCHAR(500) | NULL | 头像地址 |
 | `bio` | VARCHAR(200) | NULL | 个人简介；资料页可编辑，最多 200 字符 |
-| `role` | VARCHAR(20) | NOT NULL DEFAULT 'USER' | `USER` / `ADMIN` |
+| `role` | VARCHAR(20) | NOT NULL DEFAULT 'USER' | `USER` / `ADMIN` / `SUPER_ADMIN`（F-27 扩展取值，无结构变更） |
 | `version` | INT | NOT NULL DEFAULT 0 | 资料乐观锁 |
 | `created_at` / `updated_at` | DATETIME | NOT NULL | 时间 |
 | `is_deleted` | TINYINT | NOT NULL DEFAULT 0 | 逻辑删除 |
@@ -269,7 +269,7 @@ erDiagram
 | 评论回复 | 创建时校验父评论存在且属于同一视频 | 父评论删除后回复保留 |
 | 通知 → 用户/视频 | 触发方写 ID；查询 `LEFT JOIN app_user` | 关联对象删除后通知保留 |
 | 举报审核 | 条件更新 `WHERE status='PENDING'`，同事务删除弹幕 | 历史举报不删除、不级联 |
-| 角色 | 注册固定 `USER`；运维执行 `grant-admin.sql`；每次请求读库 | 无角色变更审计 |
+| 角色 | 注册固定 `USER`；运维执行 `grant-admin.sql` / `grant-super-admin.sql`；每次请求读库 | 无角色变更审计 |
 | 唯一性 | 各 `uk_*` 唯一索引 | — |
 | 计数 | `play_count` 原子自增；点赞/收藏/关注实时 COUNT | 不同计数策略并存 |
 
@@ -280,5 +280,5 @@ erDiagram
 3. 引入冗余计数字段需要迁移回填、事务同步与并发测试。
 4. 多码率/多版本视频需要 `video` 子表，播放器、处理、搜索、投稿全链路回归。
 5. 深分页可平滑改为键集分页，现有列表索引已包含 `(created_at DESC, id DESC)`。
-6. 角色扩展为多角色/权限表需新增关联表，不能直接改变 `app_user.role` 语义；`/api/admin/**` matcher 需同步调整。
+6. 角色扩展为多角色/权限表需新增关联表，不能直接改变 `app_user.role` 语义；`/api/admin/**` matcher 需同步调整。F-27 仅新增 `SUPER_ADMIN` 取值，`VARCHAR(20)` 无需迁移。
 7. 弹幕、观看历史、通知是未来数据增长较快的表，扩展前评估清理与归档策略。

@@ -1,8 +1,13 @@
 import { createBrowserRouter } from 'react-router-dom'
 import AdminRouteGuard from '@/components/admin/AdminRouteGuard'
+import SuperAdminRouteGuard from '@/components/admin/SuperAdminRouteGuard'
+import AdminLayout from '@/layouts/AdminLayout'
 import RootLayout from '@/layouts/RootLayout'
+import AdminAdministratorsPage from '@/pages/admin/AdminAdministratorsPage'
+import AdminDashboardPage from '@/pages/admin/AdminDashboardPage'
 import AdminDanmakuReportDetailPage from '@/pages/admin/AdminDanmakuReportDetailPage'
 import AdminDanmakuReportsPage from '@/pages/admin/AdminDanmakuReportsPage'
+import AdminPlaceholderPage from '@/pages/admin/AdminPlaceholderPage'
 import FavoritesPage from '@/pages/FavoritesPage'
 import HistoryPage from '@/pages/HistoryPage'
 import HomePage from '@/pages/HomePage'
@@ -41,8 +46,52 @@ export const router = createBrowserRouter([
         path: 'admin',
         element: <AdminRouteGuard />,
         children: [
-          { path: 'danmaku-reports', element: <AdminDanmakuReportsPage /> },
-          { path: 'danmaku-reports/:id', element: <AdminDanmakuReportDetailPage /> },
+          {
+            element: <AdminLayout />,
+            children: [
+              { index: true, element: <AdminDashboardPage /> },
+              {
+                path: 'users',
+                element: (
+                  <AdminPlaceholderPage
+                    title="用户管理"
+                    description="用户检索、详情、封禁与解封"
+                    features={['用户搜索与筛选', '用户详情与行为概览', '封禁与解封', '管理员操作记录']}
+                  />
+                ),
+              },
+              {
+                path: 'videos',
+                element: (
+                  <AdminPlaceholderPage
+                    title="视频管理"
+                    description="视频检索、审核、下架与恢复"
+                    features={['视频搜索与状态筛选', '视频详情与播放数据', '审核、下架与恢复', '管理员操作记录']}
+                  />
+                ),
+              },
+              {
+                path: 'interactions',
+                element: (
+                  <AdminPlaceholderPage
+                    title="评论与弹幕管理"
+                    description="内容检索与违规内容处理"
+                    features={['评论与弹幕内容检索', '违规内容处理', '视频维度定位', '管理员操作记录']}
+                  />
+                ),
+              },
+              { path: 'danmaku-reports', element: <AdminDanmakuReportsPage /> },
+              { path: 'danmaku-reports/:id', element: <AdminDanmakuReportDetailPage /> },
+              {
+                path: 'administrators',
+                element: (
+                  <SuperAdminRouteGuard>
+                    <AdminAdministratorsPage />
+                  </SuperAdminRouteGuard>
+                ),
+              },
+            ],
+          },
         ],
       },
       { path: 'submissions', element: <MySubmissionsPage /> },
@@ -50,3 +99,5 @@ export const router = createBrowserRouter([
     ],
   },
 ])
+
+export default router

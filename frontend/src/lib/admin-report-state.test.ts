@@ -1,33 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type { UserVO } from '@/api/generated/model'
 import {
   REPORT_PAGE_SIZE,
   buildReportQuery,
   buildReviewRequest,
   canReviewReport,
-  isAdminUser,
   parseReportPage,
   parseReportStatus,
   reportStatusBadgeVariant,
   reportStatusLabel,
 } from './admin-report-state'
 
-const user = (role: string): UserVO => ({
-  id: '1',
-  username: 'alice',
-  nickname: '爱丽丝',
-  avatarUrl: null,
-  role,
-  createdAt: '2026-11-29T10:00:00',
-})
-
 describe('admin-report-state', () => {
-  it('仅 ADMIN 角色被识别为管理员', () => {
-    expect(isAdminUser(user('ADMIN'))).toBe(true)
-    expect(isAdminUser(user('USER'))).toBe(false)
-    expect(isAdminUser(null)).toBe(false)
-  })
-
   it('解析页码与状态筛选', () => {
     expect(parseReportPage(null)).toBe(1)
     expect(parseReportPage('3')).toBe(3)
