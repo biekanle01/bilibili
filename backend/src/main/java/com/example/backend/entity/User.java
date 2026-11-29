@@ -32,6 +32,11 @@ public class User {
 
     private String bio;
 
+    /**
+     * 角色：USER/ADMIN，默认 USER，仅由服务端可信数据维护。
+     */
+    private String role;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

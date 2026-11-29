@@ -10,12 +10,97 @@
         <result column="reason" property="reason" />
         <result column="description" property="description" />
         <result column="status" property="status" />
+        <result column="reviewer_user_id" property="reviewerUserId" />
+        <result column="reviewed_at" property="reviewedAt" />
+        <result column="review_note" property="reviewNote" />
         <result column="created_at" property="createdAt" />
     </resultMap>
 
     <!-- 通用查询结果列 -->
     <sql id="Base_Column_List">
-        id, danmaku_id, reporter_user_id, reason, description, status, created_at
+        id, danmaku_id, reporter_user_id, reason, description, status,
+        reviewer_user_id, reviewed_at, review_note, created_at
     </sql>
+
+    <!-- 审核视图：一次联表带出举报人、弹幕、视频与审核人，避免 N+1 -->
+    <sql id="Report_View_Columns">
+        r.id,
+        r.danmaku_id,
+        r.reporter_user_id,
+        u.nickname AS reporter_nickname,
+        u.avatar_url AS reporter_avatar_url,
+        d.content AS danmaku_content,
+        d.user_id AS danmaku_user_id,
+        d.is_deleted AS danmaku_deleted,
+        v.id AS video_id,
+        v.title AS video_title,
+        v.cover_url AS video_cover_url,
+        r.reason,
+        r.description,
+        r.status,
+        r.created_at,
+        r.reviewer_user_id,
+        rv.nickname AS reviewer_nickname,
+        r.reviewed_at,
+        r.review_note
+    </sql>
+
+    <sql id="Report_View_From">
+        FROM video_danmaku_report r
+        LEFT JOIN video_danmaku d ON d.id = r.danmaku_id
+        LEFT JOIN video v ON v.id = d.video_id
+        LEFT JOIN app_user u ON u.id = r.reporter_user_id
+        LEFT JOIN app_user rv ON rv.id = r.reviewer_user_id
+    </sql>
+
+    <sql id="Report_Filters">
+        <where>
+            <if test="status != null and status != ''">
+                AND r.status = #{status}
+            </if>
+            <if test="reason != null and reason != ''">
+                AND r.reason = #{reason}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    d.content LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
+                    OR v.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
+                    OR u.nickname LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
+                )
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectReportPage" resultType="com.example.backend.dto.AdminDanmakuReportRow">
+        SELECT
+        <include refid="Report_View_Columns"/>
+        <include refid="Report_View_From"/>
+        <include refid="Report_Filters"/>
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countReports" resultType="long">
+        SELECT COUNT(*)
+        <include refid="Report_View_From"/>
+        <include refid="Report_Filters"/>
+    </select>
+
+    <select id="selectReportDetail" resultType="com.example.backend.dto.AdminDanmakuReportRow">
+        SELECT
+        <include refid="Report_View_Columns"/>
+        <include refid="Report_View_From"/>
+        WHERE r.id = #{id}
+    </select>
+
+    <update id="reviewReport">
+        UPDATE video_danmaku_report
+        SET status           = #{status},
+            reviewer_user_id = #{reviewerUserId},
+            reviewed_at      = #{reviewedAt},
+            review_note      = #{reviewNote}
+        WHERE id = #{id}
+          AND status = 'PENDING'
+    </update>
 
 </mapper>

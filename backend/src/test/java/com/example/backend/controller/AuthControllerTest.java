@@ -94,6 +94,6 @@ class AuthControllerTest {
 
     private AuthTokenVO authToken() {
         return new AuthTokenVO("jwt-token", 86400,
-                new UserVO("1", "Alice_01", "爱丽丝", null, LocalDateTime.of(2026, 11, 28, 22, 0)));
+                new UserVO("1", "Alice_01", "爱丽丝", null, "USER", LocalDateTime.of(2026, 11, 28, 22, 0)));
     }
 }

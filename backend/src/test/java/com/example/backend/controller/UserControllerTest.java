@@ -34,7 +34,7 @@ class UserControllerTest {
     @Test
     void me_shouldReturnCurrentUserWithoutInternalFields() throws Exception {
         when(authService.currentUser(1L)).thenReturn(
-                new UserVO("1", "Alice_01", "爱丽丝", null, LocalDateTime.of(2026, 11, 28, 22, 0)));
+                new UserVO("1", "Alice_01", "爱丽丝", null, "USER", LocalDateTime.of(2026, 11, 28, 22, 0)));
 
         mockMvc.perform(get("/api/users/me")
                         .principal(new UsernamePasswordAuthenticationToken("1", null)))

@@ -12,5 +12,7 @@ export interface UserVO {
   nickname: string;
   /** @nullable */
   avatarUrl: string | null;
+  /** 角色：USER/ADMIN */
+  role: string;
   createdAt: string;
 }

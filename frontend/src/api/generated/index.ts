@@ -1,3 +1,4 @@
+export * from './admin-danmaku-report/admin-danmaku-report';
 export * from './auth/auth';
 export * from './category/category';
 export * from './comment/comment';

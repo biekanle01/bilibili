@@ -6,6 +6,8 @@
  * OpenAPI spec version: v1.1.0
  */
 
+export * from './adminDanmakuReportVO';
+export * from './apiResponseAdminDanmakuReportVO';
 export * from './apiResponseAuthTokenVO';
 export * from './apiResponseAvatarUploadVO';
 export * from './apiResponseCommentVO';
@@ -15,6 +17,7 @@ export * from './apiResponseFavoriteStatusVO';
 export * from './apiResponseLikeStatusVO';
 export * from './apiResponseListVideoCategoryVO';
 export * from './apiResponseNicknameAvailabilityVO';
+export * from './apiResponsePageResultAdminDanmakuReportVO';
 export * from './apiResponsePageResultCommentVO';
 export * from './apiResponsePageResultUserSummaryVO';
 export * from './apiResponsePageResultVideoListItemVO';
@@ -39,6 +42,7 @@ export * from './danmakuSegmentVO';
 export * from './danmakuVO';
 export * from './favoriteStatusVO';
 export * from './likeStatusVO';
+export * from './listAdminDanmakuReportsParams';
 export * from './listCommentsParams';
 export * from './listDanmakuParams';
 export * from './listMyFavoritesParams';
@@ -49,6 +53,7 @@ export * from './listUserVideosParams';
 export * from './listVideosParams';
 export * from './loginRequest';
 export * from './nicknameAvailabilityVO';
+export * from './pageResultAdminDanmakuReportVO';
 export * from './pageResultCommentVO';
 export * from './pageResultUserSummaryVO';
 export * from './pageResultVideoListItemVO';
@@ -56,6 +61,7 @@ export * from './pageResultWatchHistoryItemVO';
 export * from './playCountVO';
 export * from './registerRequest';
 export * from './reportDanmakuRequest';
+export * from './reviewDanmakuReportRequest';
 export * from './spaceProfileVO';
 export * from './updateProfileRequest';
 export * from './updateWatchHistoryRequest';
