@@ -9,7 +9,9 @@ import {
   initVideoUpload,
 } from '@/api/generated/upload/upload'
 import { getVideoProcessingStatus } from '@/api/generated/video/video'
-import type { UploadInitVO } from '@/api/generated/model'
+import type { UploadCompleteRequest, UploadInitVO } from '@/api/generated/model'
+import { uploadDraftVideoCover } from '@/api/video-cover'
+import CoverUploadField from '@/components/submission/CoverUploadField'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -59,6 +61,12 @@ export default function UploadPage() {
 
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [coverUrl, setCoverUrl] = useState<string | null>(null)
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null)
+  const [coverUploading, setCoverUploading] = useState(false)
+  const [coverProgress, setCoverProgress] = useState<number | null>(null)
+  const [coverError, setCoverError] = useState<string | null>(null)
+  const coverObjectUrlRef = useRef<string | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [categoryId, setCategoryId] = useState('')
@@ -70,7 +78,8 @@ export default function UploadPage() {
     query: { enabled: status === 'AUTHENTICATED', staleTime: 5 * 60_000 },
   })
 
-  const busy = phase === 'uploading' || phase === 'confirming' || phase === 'processing'
+  const busy =
+    phase === 'uploading' || phase === 'confirming' || phase === 'processing' || coverUploading
 
   useEffect(() => {
     if (status !== 'ANONYMOUS') {
@@ -111,6 +120,10 @@ export default function UploadPage() {
         window.clearTimeout(redirectTimerRef.current)
       }
       abortRef.current?.abort()
+      if (coverObjectUrlRef.current) {
+        URL.revokeObjectURL(coverObjectUrlRef.current)
+        coverObjectUrlRef.current = null
+      }
       const id = uploadIdRef.current
       if (taskActiveRef.current && id) {
         const token = getToken()
@@ -160,6 +173,57 @@ export default function UploadPage() {
     setFile(selected)
   }
 
+  const clearCoverPreview = () => {
+    if (coverObjectUrlRef.current) {
+      URL.revokeObjectURL(coverObjectUrlRef.current)
+      coverObjectUrlRef.current = null
+    }
+    setCoverPreviewUrl(null)
+  }
+
+  const handleSelectCover = async (selected: File) => {
+    if (coverUploading) {
+      return
+    }
+    setCoverError(null)
+    clearCoverPreview()
+    const url = URL.createObjectURL(selected)
+    coverObjectUrlRef.current = url
+    setCoverPreviewUrl(url)
+    setCoverUrl(null)
+    setCoverUploading(true)
+    setCoverProgress(0)
+    try {
+      const result = await uploadDraftVideoCover(selected, {
+        onUploadProgress: (event) => {
+          if (typeof event.total === 'number' && event.total > 0) {
+            setCoverProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)))
+          }
+        },
+      })
+      if (!result.coverUrl) {
+        throw new ApiError(-1, '封面上传结果异常，请重试')
+      }
+      setCoverUrl(result.coverUrl)
+      setCoverProgress(100)
+      clearCoverPreview()
+    } catch (requestError) {
+      clearCoverPreview()
+      setCoverError(
+        requestError instanceof ApiError ? requestError.message : '封面上传失败，请稍后重试',
+      )
+    } finally {
+      setCoverUploading(false)
+      setCoverProgress(null)
+    }
+  }
+
+  const handleRemoveCover = () => {
+    clearCoverPreview()
+    setCoverUrl(null)
+    setCoverError(null)
+  }
+
   const handleApiError = (requestError: unknown, fallback: string) => {
     if (requestError instanceof ApiError && requestError.code === 40101) {
       navigate(favoriteLoginPath('/upload', ''), { replace: true })
@@ -170,12 +234,14 @@ export default function UploadPage() {
 
   const publish = async (uploadId: string) => {
     setPhase('confirming')
-    const result = await completeVideoUpload({
+    const payload = {
       uploadId,
       title: title.trim(),
       description: description.trim(),
       categoryId: Number(categoryId),
-    })
+      ...(coverUrl ? { coverUrl } : {}),
+    }
+    const result = await completeVideoUpload(payload as UploadCompleteRequest)
     if (!result.videoId) {
       throw new ApiError(-1, '发布结果异常，请重试')
     }
@@ -222,6 +288,10 @@ export default function UploadPage() {
   }
 
   const startUpload = async () => {
+    if (coverUploading) {
+      setError('封面仍在上传中，请稍候再发布')
+      return
+    }
     if (busy) {
       return
     }
@@ -395,6 +465,23 @@ export default function UploadPage() {
               </span>
             </div>
           ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>视频封面</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <CoverUploadField
+            coverUrl={coverPreviewUrl ?? coverUrl}
+            uploading={coverUploading}
+            progress={coverProgress}
+            error={coverError}
+            disabled={busy || phase === 'success'}
+            onSelect={(selected) => void handleSelectCover(selected)}
+            onRemove={coverUrl ? handleRemoveCover : undefined}
+          />
         </CardContent>
       </Card>
 

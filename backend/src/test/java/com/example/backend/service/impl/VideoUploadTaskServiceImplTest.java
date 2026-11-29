@@ -3,6 +3,7 @@ package com.example.backend.service.impl;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
 import com.example.backend.common.UploadTaskStatus;
+import com.example.backend.config.MinioProperties;
 import com.example.backend.config.UploadProperties;
 import com.example.backend.dto.UploadCompleteRequest;
 import com.example.backend.dto.UploadInitRequest;
@@ -62,8 +63,10 @@ class VideoUploadTaskServiceImplTest {
         properties.setMaxSizeBytes(100L * 1024 * 1024);
         properties.setUrlExpireSeconds(900);
         properties.setTaskExpireSeconds(3600);
+        MinioProperties minioProperties = new MinioProperties();
+        minioProperties.setBucket("bilibili-media");
         service = new VideoUploadTaskServiceImpl(taskMapper, videoMapper, categoryMapper,
-                userMapper, storageService, properties);
+                userMapper, storageService, properties, minioProperties);
     }
 
     @Test
@@ -137,7 +140,7 @@ class VideoUploadTaskServiceImplTest {
         });
 
         UploadCompleteVO result = service.completeUpload(USER_ID,
-                new UploadCompleteRequest(UPLOAD_ID, "  我的视频  ", " 简介 ", 3L));
+                new UploadCompleteRequest(UPLOAD_ID, "  我的视频  ", " 简介 ", 3L, null));
 
         ArgumentCaptor<Video> videoCaptor = ArgumentCaptor.forClass(Video.class);
         verify(videoMapper).insert(videoCaptor.capture());
@@ -407,6 +410,6 @@ class VideoUploadTaskServiceImplTest {
     }
 
     private UploadCompleteRequest completeRequest() {
-        return new UploadCompleteRequest(UPLOAD_ID, "我的视频", "简介", 3L);
+        return new UploadCompleteRequest(UPLOAD_ID, "我的视频", "简介", 3L, null);
     }
 }

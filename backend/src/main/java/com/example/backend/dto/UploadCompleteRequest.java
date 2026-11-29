@@ -19,5 +19,7 @@ public record UploadCompleteRequest(
         String description,
         @NotNull(message = "请选择视频分类")
         @Positive(message = "categoryId 必须为正整数")
-        Long categoryId) {
+        Long categoryId,
+        @Size(max = 500, message = "封面地址长度不能超过 500")
+        String coverUrl) {
 }

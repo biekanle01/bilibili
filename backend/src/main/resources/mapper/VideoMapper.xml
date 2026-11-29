@@ -85,7 +85,9 @@
     <update id="markProcessingCompleted">
         UPDATE video
         SET video_url = #{videoUrl},
+        <if test="coverUrl != null">
             cover_url = #{coverUrl},
+        </if>
             duration_sec = #{durationSec},
             width = #{width},
             height = #{height},
@@ -196,6 +198,14 @@
     <update id="softDeleteManagedVideo">
         UPDATE video
         SET is_deleted = 1
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND is_deleted = 0
+    </update>
+
+    <update id="updateVideoCover">
+        UPDATE video
+        SET cover_url = #{coverUrl}
         WHERE id = #{id}
           AND user_id = #{userId}
           AND is_deleted = 0

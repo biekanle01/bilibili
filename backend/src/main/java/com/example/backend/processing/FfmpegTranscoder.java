@@ -47,7 +47,14 @@ public class FfmpegTranscoder {
      * 在视频前段提取一帧作为封面，短视频也能安全取帧。
      */
     public void generateCover(Path input, Path cover, double durationSeconds) {
-        double timestamp = coverTimestamp(durationSeconds);
+        generateCoverAt(input, cover, coverTimestamp(durationSeconds));
+    }
+
+    /**
+     * 在指定时间点截取一帧作为封面，供用户自定义封面使用。
+     */
+    public void generateCoverAt(Path input, Path cover, double timestampSeconds) {
+        double timestamp = Math.max(0, timestampSeconds);
         List<String> command = List.of(
                 properties.getFfmpegPath(),
                 "-y",
@@ -70,7 +77,7 @@ public class FfmpegTranscoder {
         return 0;
     }
 
-    static void requirePositiveSize(Path file, String label) {
+    public static void requirePositiveSize(Path file, String label) {
         try {
             if (!Files.isRegularFile(file) || Files.size(file) <= 0) {
                 throw new FfmpegException(label + "生成失败：文件不存在或为空");

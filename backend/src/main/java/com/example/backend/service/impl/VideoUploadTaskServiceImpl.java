@@ -5,6 +5,7 @@ import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
 import com.example.backend.common.UploadTaskStatus;
 import com.example.backend.common.VideoProcessingStatus;
+import com.example.backend.config.MinioProperties;
 import com.example.backend.config.UploadProperties;
 import com.example.backend.dto.UploadCompleteRequest;
 import com.example.backend.dto.UploadInitRequest;
@@ -63,6 +64,8 @@ public class VideoUploadTaskServiceImpl extends ServiceImpl<VideoUploadTaskMappe
     private final StorageService storageService;
 
     private final UploadProperties uploadProperties;
+
+    private final MinioProperties minioProperties;
 
     @Override
     @Transactional
@@ -152,10 +155,14 @@ public class VideoUploadTaskServiceImpl extends ServiceImpl<VideoUploadTaskMappe
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不存在或已注销");
         }
 
+        String customCoverUrl = resolveCustomCover(userId, request.coverUrl());
+
         Video video = new Video();
         video.setUserId(userId);
         video.setTitle(title);
-        video.setCoverUrl("https://picsum.photos/seed/" + task.getUploadId() + "/640/360");
+        video.setCoverUrl(customCoverUrl != null
+                ? customCoverUrl
+                : "https://picsum.photos/seed/" + task.getUploadId() + "/640/360");
         video.setVideoUrl(object.publicUrl());
         video.setSourceObjectKey(task.getObjectKey());
         video.setProcessingStatus(VideoProcessingStatus.PENDING.name());
@@ -232,6 +239,41 @@ public class VideoUploadTaskServiceImpl extends ServiceImpl<VideoUploadTaskMappe
             }
             throw exception;
         }
+    }
+
+    /**
+     * 只接受当前用户通过封面上传接口生成的地址，避免外部 URL 被写入封面字段。
+     */
+    private String resolveCustomCover(long userId, String coverUrl) {
+        if (!StringUtils.hasText(coverUrl)) {
+            return null;
+        }
+        String objectKey = objectKeyOf(coverUrl.trim());
+        String prefix = "covers/custom/" + userId + "/";
+        if (objectKey == null || !objectKey.startsWith(prefix)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "自定义封面无效，请重新上传");
+        }
+        if (!storageService.exists(objectKey)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "自定义封面不存在，请重新上传");
+        }
+        return storageService.publicUrl(objectKey);
+    }
+
+    private String objectKeyOf(String publicUrl) {
+        if (!StringUtils.hasText(publicUrl)) {
+            return null;
+        }
+        String marker = "/" + minioProperties.getBucket() + "/";
+        int index = publicUrl.indexOf(marker);
+        if (index < 0) {
+            return null;
+        }
+        String objectKey = publicUrl.substring(index + marker.length());
+        int queryIndex = objectKey.indexOf('?');
+        if (queryIndex >= 0) {
+            objectKey = objectKey.substring(0, queryIndex);
+        }
+        return objectKey.isBlank() ? null : objectKey;
     }
 
     private UploadCompleteVO completedResult(VideoUploadTask task) {

@@ -107,4 +107,11 @@ public interface VideoMapper extends BaseMapper<Video> {
      * 条件逻辑删除投稿，仅允许所有者删除。
      */
     int softDeleteManagedVideo(@Param("id") long id, @Param("userId") long userId);
+
+    /**
+     * 条件更新投稿封面，仅允许所有者修改。
+     */
+    int updateVideoCover(@Param("id") long id,
+                         @Param("userId") long userId,
+                         @Param("coverUrl") String coverUrl);
 }

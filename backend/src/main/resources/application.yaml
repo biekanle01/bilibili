@@ -48,6 +48,9 @@ app:
   profile:
     avatar:
       max-size-bytes: ${PROFILE_AVATAR_MAX_SIZE_BYTES:5242880}
+  video:
+    cover:
+      max-size-bytes: ${VIDEO_COVER_MAX_SIZE_BYTES:5242880}
   upload:
     max-size-bytes: ${VIDEO_UPLOAD_MAX_SIZE_BYTES:104857600}
     url-expire-seconds: ${VIDEO_UPLOAD_URL_EXPIRE_SECONDS:900}
