@@ -5,6 +5,7 @@
  * 复刻 B 站 MVP：视频浏览与播放、账号体系接口
  * OpenAPI spec version: v1.1.0
  */
+import type { CommentMentionVO } from './commentMentionVO';
 
 export interface CommentVO {
   id?: string;
@@ -14,5 +15,6 @@ export interface CommentVO {
   parentId?: string;
   parentNickname?: string;
   content?: string;
+  mentions?: CommentMentionVO[];
   createdAt?: string;
 }

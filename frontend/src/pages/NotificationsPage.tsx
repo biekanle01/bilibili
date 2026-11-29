@@ -222,7 +222,7 @@ export default function NotificationsPage() {
         <Alert>
           <AlertTitle>还没有通知</AlertTitle>
           <AlertDescription className="flex flex-col gap-3">
-            <span>当有人点赞、评论、回复或关注你时，通知会出现在这里。</span>
+            <span>当有人点赞、评论、回复、提及或关注你时，通知会出现在这里。</span>
             <Button asChild variant="outline" size="sm" className="w-fit">
               <Link to="/">去逛逛</Link>
             </Button>

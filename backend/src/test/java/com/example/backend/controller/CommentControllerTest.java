@@ -110,8 +110,23 @@ class CommentControllerTest {
                 .andExpect(jsonPath("$.code").value(40301));
     }
 
+    @Test
+    void updateComment_shouldUseAuthenticatedUserId() throws Exception {
+        when(commentService.updateComment(eq(5L), eq(7L), any())).thenReturn(commentVO());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/api/comments/5")
+                        .principal(new UsernamePasswordAuthenticationToken("7", null))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"修改后的评论\",\"mentionUserIds\":[2]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        verify(commentService).updateComment(eq(5L), eq(7L), any());
+    }
+
     private CommentVO commentVO() {
         return new CommentVO("1", "1", "1", "爱丽丝", null, null, "很棒的视频",
-                LocalDateTime.of(2026, 11, 29, 10, 0));
+                List.of(), LocalDateTime.of(2026, 11, 29, 10, 0));
     }
 }

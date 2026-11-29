@@ -46,6 +46,8 @@ export function notificationActionLabel(type: string | undefined): string {
       return '评论了你的视频'
     case 'COMMENT_REPLY':
       return '回复了你的评论'
+    case 'COMMENT_MENTION':
+      return '在评论中提到了你'
     case 'USER_FOLLOW':
       return '关注了你'
     default:

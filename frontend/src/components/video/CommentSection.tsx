@@ -1,24 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, MessageSquare, Reply, RotateCcw, Trash2 } from 'lucide-react'
+import { AlertCircle, MessageSquare, Pencil, Reply, RotateCcw, Trash2 } from 'lucide-react'
 import {
   getListCommentsQueryKey,
   useCreateComment,
   useDeleteComment,
   useListComments,
+  useUpdateComment,
 } from '@/api/generated/comment/comment'
+import type { CommentMentionVO } from '@/api/generated/model'
+import CommentComposer from '@/components/video/CommentComposer'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import UserAvatar from '@/components/user/UserAvatar'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/lib/axios'
+import {
+  buildCommentSegments,
+  mentionUserIds,
+  type SelectedMention,
+} from '@/lib/comment-mentions'
 import { formatDateTime } from '@/lib/format'
 
 const PAGE_SIZE = 10
 const MAX_LENGTH = 500
 const DELETED_AUTHOR = '已注销用户'
+
+interface EditState {
+  id: string
+  content: string
+  mentions: SelectedMention[]
+}
+
+function toSelectedMentions(mentions: CommentMentionVO[] | undefined): SelectedMention[] {
+  return (mentions ?? [])
+    .filter((mention): mention is CommentMentionVO & { userId: string; nickname: string } =>
+      Boolean(mention.userId && mention.nickname),
+    )
+    .map((mention) => ({ id: mention.userId, nickname: mention.nickname }))
+}
 
 export default function CommentSection({ videoId }: { videoId: number }) {
   const { status, user } = useAuth()
@@ -27,9 +49,10 @@ export default function CommentSection({ videoId }: { videoId: number }) {
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
   const [content, setContent] = useState('')
+  const [mentions, setMentions] = useState<SelectedMention[]>([])
   const [formError, setFormError] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<{ id: string; nickname: string } | null>(null)
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const [editing, setEditing] = useState<EditState | null>(null)
   const locatedRef = useRef(false)
   const [searchParams] = useSearchParams()
   const targetCommentId = searchParams.get('commentId')
@@ -39,6 +62,7 @@ export default function CommentSection({ videoId }: { videoId: number }) {
     size: PAGE_SIZE,
   })
   const createComment = useCreateComment()
+  const updateComment = useUpdateComment()
   const deleteComment = useDeleteComment()
 
   const comments = useMemo(() => data?.list ?? [], [data])
@@ -91,11 +115,16 @@ export default function CommentSection({ videoId }: { videoId: number }) {
     createComment.mutate(
       {
         videoId,
-        data: { content: value, parentId: replyTo ? Number(replyTo.id) : undefined },
+        data: {
+          content: value,
+          parentId: replyTo ? Number(replyTo.id) : undefined,
+          mentionUserIds: mentionUserIds(mentions),
+        },
       },
       {
         onSuccess: () => {
           setContent('')
+          setMentions([])
           setReplyTo(null)
           setPage(1)
           void queryClient.invalidateQueries({
@@ -116,6 +145,44 @@ export default function CommentSection({ videoId }: { videoId: number }) {
     )
   }
 
+  const handleUpdate = () => {
+    if (!editing) {
+      return
+    }
+    const value = editing.content.trim()
+    if (!value) {
+      setFormError('评论内容不能为空')
+      return
+    }
+    if (value.length > MAX_LENGTH) {
+      setFormError('评论内容不能超过 500 个字符')
+      return
+    }
+    setFormError(null)
+    updateComment.mutate(
+      {
+        commentId: Number(editing.id),
+        data: { content: value, mentionUserIds: mentionUserIds(editing.mentions) },
+      },
+      {
+        onSuccess: () => {
+          setEditing(null)
+          invalidateCurrentPage()
+        },
+        onError: (updateError) => {
+          if (updateError instanceof ApiError && updateError.code === 40101) {
+            setFormError('登录已过期，请重新登录后再编辑')
+            navigate(loginPath)
+            return
+          }
+          setFormError(
+            updateError instanceof ApiError ? updateError.message : '编辑失败，请稍后重试',
+          )
+        },
+      },
+    )
+  }
+
   const handleDelete = (commentId: string | undefined) => {
     if (!commentId || !window.confirm('确定删除这条评论吗？')) {
       return
@@ -124,7 +191,12 @@ export default function CommentSection({ videoId }: { videoId: number }) {
     deleteComment.mutate(
       { commentId: Number(commentId) },
       {
-        onSuccess: invalidateCurrentPage,
+        onSuccess: () => {
+          if (editing?.id === commentId) {
+            setEditing(null)
+          }
+          invalidateCurrentPage()
+        },
         onError: (deleteError) => {
           setFormError(
             deleteError instanceof ApiError ? deleteError.message : '删除失败，请稍后重试',
@@ -139,8 +211,22 @@ export default function CommentSection({ videoId }: { videoId: number }) {
       return
     }
     setReplyTo({ id: commentId, nickname })
+    setEditing(null)
     setFormError(null)
-    textareaRef.current?.focus()
+  }
+
+  const startEdit = (commentId: string | undefined, commentContent: string | undefined,
+                     commentMentions: CommentMentionVO[] | undefined) => {
+    if (!commentId) {
+      return
+    }
+    setEditing({
+      id: commentId,
+      content: commentContent ?? '',
+      mentions: toSelectedMentions(commentMentions),
+    })
+    setReplyTo(null)
+    setFormError(null)
   }
 
   return (
@@ -169,13 +255,14 @@ export default function CommentSection({ videoId }: { videoId: number }) {
               </button>
             </div>
           ) : null}
-          <textarea
-            ref={textareaRef}
-            className="h-24 w-full resize-none border border-border bg-background p-3 text-sm outline-none focus:border-ring"
+          <CommentComposer
             value={content}
+            mentions={mentions}
+            onChange={setContent}
+            onMentionsChange={setMentions}
+            placeholder={replyTo ? `回复 @${replyTo.nickname}，输入 @ 可提及用户` : '发一条友善的评论，输入 @ 可提及用户'}
             maxLength={MAX_LENGTH}
-            placeholder={replyTo ? `回复 @${replyTo.nickname}` : '发一条友善的评论'}
-            onChange={(event) => setContent(event.target.value)}
+            disabled={createComment.isPending}
           />
           <div className="flex items-center justify-between">
             <span className="text-xs text-muted-foreground">
@@ -256,6 +343,11 @@ export default function CommentSection({ videoId }: { videoId: number }) {
             const authorId = comment.userId
             const canVisitAuthor = Boolean(authorId) && nickname !== DELETED_AUTHOR
             const isTarget = Boolean(targetCommentId) && comment.id === targetCommentId
+            const editingThis = editing?.id === comment.id
+            const segments = buildCommentSegments(
+              comment.content ?? '',
+              toSelectedMentions(comment.mentions),
+            )
             return (
               <li
                 key={comment.id ?? index}
@@ -301,6 +393,18 @@ export default function CommentSection({ videoId }: { videoId: number }) {
                       {isOwn ? (
                         <button
                           type="button"
+                          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"
+                          onClick={() =>
+                            startEdit(comment.id, comment.content, comment.mentions)
+                          }
+                        >
+                          <Pencil className="h-3 w-3" />
+                          编辑
+                        </button>
+                      ) : null}
+                      {isOwn ? (
+                        <button
+                          type="button"
                           className="flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive"
                           onClick={() => handleDelete(comment.id)}
                         >
@@ -310,9 +414,69 @@ export default function CommentSection({ videoId }: { videoId: number }) {
                       ) : null}
                     </div>
                   </div>
-                  <p className="text-sm leading-relaxed break-words whitespace-pre-line">
-                    {comment.content}
-                  </p>
+
+                  {editingThis && editing ? (
+                    <div className="space-y-2">
+                      <CommentComposer
+                        value={editing.content}
+                        mentions={editing.mentions}
+                        onChange={(value) =>
+                          setEditing((previous) =>
+                            previous ? { ...previous, content: value } : previous,
+                          )
+                        }
+                        onMentionsChange={(nextMentions) =>
+                          setEditing((previous) =>
+                            previous ? { ...previous, mentions: nextMentions } : previous,
+                          )
+                        }
+                        placeholder="编辑评论，输入 @ 可提及用户"
+                        maxLength={MAX_LENGTH}
+                        disabled={updateComment.isPending}
+                        autoFocus
+                      />
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-muted-foreground">
+                          {editing.content.length}/{MAX_LENGTH}
+                        </span>
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={updateComment.isPending}
+                            onClick={() => setEditing(null)}
+                          >
+                            取消
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={updateComment.isPending}
+                            onClick={handleUpdate}
+                          >
+                            {updateComment.isPending ? '保存中…' : '保存'}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-sm leading-relaxed break-words whitespace-pre-line">
+                      {segments.map((segment, segmentIndex) =>
+                        segment.userId ? (
+                          <Link
+                            key={segmentIndex}
+                            to={`/space/${segment.userId}`}
+                            className="text-primary hover:underline"
+                          >
+                            {segment.text}
+                          </Link>
+                        ) : (
+                          <span key={segmentIndex}>{segment.text}</span>
+                        ),
+                      )}
+                    </p>
+                  )}
                 </div>
               </li>
             )

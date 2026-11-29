@@ -11,4 +11,6 @@ export interface CreateCommentRequest {
   content: string;
   /** @exclusiveMinimum 0 */
   parentId?: number;
+  /** @items.exclusiveMinimum 0 */
+  mentionUserIds?: number[];
 }

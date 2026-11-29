@@ -28,7 +28,8 @@ import type {
   CommentVO,
   CreateCommentRequest,
   ListCommentsParams,
-  PageResultCommentVO
+  PageResultCommentVO,
+  UpdateCommentRequest
 } from '../model';
 
 import { apiMutator } from '../../../lib/axios';
@@ -281,4 +282,70 @@ export const useDeleteComment = <TError = unknown,
         TContext
       > => {
       return useMutation(getDeleteCommentMutationOptions(options), queryClient);
+    }
+    /**
+ * @summary 编辑本人评论
+ */
+export const updateComment = (
+    commentId: number,
+    updateCommentRequest: UpdateCommentRequest,
+ options?: SecondParameter<typeof apiMutator>,signal?: AbortSignal
+) => {
+
+
+      return apiMutator<CommentVO>(
+      {url: `/comments/${commentId}`, method: 'PATCH',
+      headers: {'Content-Type': 'application/json', },
+      data: updateCommentRequest, signal
+    },
+      options);
+    }
+
+
+
+
+export const getUpdateCommentMutationKey = () => ['updateComment'] as const;
+
+export const getUpdateCommentMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateComment>>, TError,UpdateCommentMutationVariables, TContext>, request?: SecondParameter<typeof apiMutator>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateComment>>, TError,UpdateCommentMutationVariables, TContext> => {
+
+const mutationKey = getUpdateCommentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateComment>>, UpdateCommentMutationVariables> = (props) => {
+          const {commentId,data} = props ?? {};
+
+          return  updateComment(commentId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCommentMutationResult = NonNullable<Awaited<ReturnType<typeof updateComment>>>
+    export type UpdateCommentMutationBody = UpdateCommentRequest
+    export type UpdateCommentMutationError = unknown
+    export type UpdateCommentMutationVariables = {commentId: number;data: UpdateCommentRequest}
+
+    /** @summary 编辑本人评论 */
+export const useUpdateComment = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateComment>>, TError,UpdateCommentMutationVariables, TContext>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateComment>>,
+        TError,
+        UpdateCommentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateCommentMutationOptions(options), queryClient);
     }

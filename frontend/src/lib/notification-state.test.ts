@@ -49,10 +49,11 @@ describe('resolveNotificationLink', () => {
 })
 
 describe('notificationActionLabel', () => {
-  it('覆盖四种通知类型', () => {
+  it('覆盖通知类型', () => {
     expect(notificationActionLabel('VIDEO_LIKE')).toBe('赞了你的视频')
     expect(notificationActionLabel('VIDEO_COMMENT')).toBe('评论了你的视频')
     expect(notificationActionLabel('COMMENT_REPLY')).toBe('回复了你的评论')
+    expect(notificationActionLabel('COMMENT_MENTION')).toBe('在评论中提到了你')
     expect(notificationActionLabel('USER_FOLLOW')).toBe('关注了你')
     expect(notificationActionLabel(undefined)).toBe('与你的内容互动')
   })

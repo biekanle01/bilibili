@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.VideoCommentMentionMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.example.backend.entity.VideoCommentMention">
+        <id column="id" property="id" />
+        <result column="comment_id" property="commentId" />
+        <result column="mentioned_user_id" property="mentionedUserId" />
+        <result column="mentioned_nickname" property="mentionedNickname" />
+        <result column="created_at" property="createdAt" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, comment_id, mentioned_user_id, mentioned_nickname, created_at
+    </sql>
+
+    <insert id="insertIgnore">
+        INSERT IGNORE INTO video_comment_mention
+            (comment_id, mentioned_user_id, mentioned_nickname, created_at)
+        VALUES (#{commentId}, #{mentionedUserId}, #{mentionedNickname}, NOW())
+    </insert>
+
+    <delete id="deleteByCommentId">
+        DELETE FROM video_comment_mention
+        WHERE comment_id = #{commentId}
+    </delete>
+
+    <select id="selectByCommentIds" resultType="com.example.backend.dto.CommentMentionRow">
+        SELECT comment_id,
+               mentioned_user_id,
+               mentioned_nickname
+        FROM video_comment_mention
+        WHERE comment_id IN
+        <foreach collection="commentIds" item="commentId" open="(" separator="," close=")">
+            #{commentId}
+        </foreach>
+        ORDER BY id ASC
+    </select>
+
+</mapper>

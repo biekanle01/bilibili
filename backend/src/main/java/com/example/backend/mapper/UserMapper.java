@@ -3,7 +3,10 @@ package com.example.backend.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.example.backend.entity.User;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+
+import java.util.List;
 
 /**
  * 用户数据访问。
@@ -43,4 +46,19 @@ public interface UserMapper extends BaseMapper<User> {
     int updateAvatar(@Param("id") long id,
                      @Param("avatarUrl") String avatarUrl,
                      @Param("version") int version);
+
+    /**
+     * 按规范化昵称模糊搜索未删除用户，仅返回公开字段；完全匹配优先。
+     */
+    @Select("""
+            SELECT id, nickname, avatar_url
+            FROM app_user
+            WHERE is_deleted = 0
+              AND nickname_normalized LIKE CONCAT('%', #{keyword}, '%')
+            ORDER BY CASE WHEN nickname_normalized = #{keyword} THEN 0 ELSE 1 END,
+                     nickname_normalized ASC,
+                     id ASC
+            LIMIT #{limit}
+            """)
+    List<User> searchByNickname(@Param("keyword") String keyword, @Param("limit") int limit);
 }

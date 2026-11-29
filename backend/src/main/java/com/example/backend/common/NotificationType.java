@@ -8,5 +8,6 @@ public enum NotificationType {
     VIDEO_LIKE,
     VIDEO_COMMENT,
     COMMENT_REPLY,
+    COMMENT_MENTION,
     USER_FOLLOW
 }

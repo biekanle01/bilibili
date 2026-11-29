@@ -21,6 +21,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  MentionUserVO,
+  SearchMentionUsersParams,
   UserVO
 } from '../model';
 
@@ -45,6 +47,99 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+/**
+ * @summary 按昵称搜索可提及用户
+ */
+export const searchMentionUsers = (
+    params?: SearchMentionUsersParams,
+ options?: SecondParameter<typeof apiMutator>,signal?: AbortSignal
+) => {
+
+
+      return apiMutator<MentionUserVO[]>(
+      {url: `/users/search`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getSearchMentionUsersQueryKey = (params?: SearchMentionUsersParams,) => {
+    return [
+    `/users/search`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchMentionUsersQueryOptions = <TData = Awaited<ReturnType<typeof searchMentionUsers>>, TError = unknown>(params?: SearchMentionUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMentionUsers>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchMentionUsersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchMentionUsers>>> = ({ signal }) => searchMentionUsers(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchMentionUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SearchMentionUsersQueryResult = NonNullable<Awaited<ReturnType<typeof searchMentionUsers>>>
+export type SearchMentionUsersQueryError = unknown
+
+
+/** @summary 按昵称搜索可提及用户 */
+export function useSearchMentionUsers<TData = Awaited<ReturnType<typeof searchMentionUsers>>, TError = unknown>(
+ params: undefined |  SearchMentionUsersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMentionUsers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchMentionUsers>>,
+          TError,
+          Awaited<ReturnType<typeof searchMentionUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 按昵称搜索可提及用户 */
+export function useSearchMentionUsers<TData = Awaited<ReturnType<typeof searchMentionUsers>>, TError = unknown>(
+ params?: SearchMentionUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMentionUsers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchMentionUsers>>,
+          TError,
+          Awaited<ReturnType<typeof searchMentionUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 按昵称搜索可提及用户 */
+export function useSearchMentionUsers<TData = Awaited<ReturnType<typeof searchMentionUsers>>, TError = unknown>(
+ params?: SearchMentionUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMentionUsers>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 按昵称搜索可提及用户 */
+export function useSearchMentionUsers<TData = Awaited<ReturnType<typeof searchMentionUsers>>, TError = unknown>(
+ params?: SearchMentionUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMentionUsers>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSearchMentionUsersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 /**
  * @summary 获取当前登录用户
