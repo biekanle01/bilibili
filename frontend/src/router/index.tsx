@@ -20,9 +20,11 @@ import LoginPage from '@/pages/LoginPage'
 import MySubmissionsPage from '@/pages/MySubmissionsPage'
 import NotificationsPage from '@/pages/NotificationsPage'
 import NotFoundPage from '@/pages/NotFoundPage'
+import PasswordResetPage from '@/pages/PasswordResetPage'
 import ProfilePage from '@/pages/ProfilePage'
 import RelationshipListPage from '@/pages/RelationshipListPage'
 import SearchPage from '@/pages/SearchPage'
+import SessionsPage from '@/pages/SessionsPage'
 import SpacePage from '@/pages/SpacePage'
 import UploadPage from '@/pages/UploadPage'
 import UserRelationsPage from '@/pages/UserRelationsPage'
@@ -42,7 +44,9 @@ export const router = createBrowserRouter([
       { path: 'muted', element: <RelationshipListPage mode="muted" /> },
       { path: 'search', element: <SearchPage /> },
       { path: 'login', element: <LoginPage /> },
+      { path: 'password-reset', element: <PasswordResetPage /> },
       { path: 'profile', element: <ProfilePage /> },
+      { path: 'settings/sessions', element: <SessionsPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'notifications', element: <NotificationsPage /> },
       { path: 'history', element: <HistoryPage /> },

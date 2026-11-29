@@ -3,7 +3,11 @@ package com.example.backend.service.impl;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
 import com.example.backend.common.SensitiveWordChecker;
+import com.example.backend.mapper.UserAvatarHistoryMapper;
 import com.example.backend.mapper.UserMapper;
+import com.example.backend.service.AvatarHistoryService;
+import com.example.backend.service.AvatarReviewService;
+import com.example.backend.storage.AvatarUrlResolver;
 import com.example.backend.storage.StorageService;
 import com.example.backend.vo.NicknameAvailabilityVO;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +27,8 @@ class NicknameAvailabilityTest {
     void setUp() {
         userMapper = mock(UserMapper.class);
         profileService = new ProfileServiceImpl(userMapper, new SensitiveWordChecker(),
-                mock(StorageService.class), ProfileServiceImplTest.minioProperties(), 5L * 1024 * 1024);
+                mock(StorageService.class), mock(AvatarUrlResolver.class), mock(AvatarReviewService.class),
+                mock(AvatarHistoryService.class), mock(UserAvatarHistoryMapper.class), 5L * 1024 * 1024);
     }
 
     @Test

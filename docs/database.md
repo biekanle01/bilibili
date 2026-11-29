@@ -5,7 +5,7 @@
 - 数据库：MySQL 8.4（`docker-compose.yml`）
 - 数据库名：`bilibili`
 - 迁移目录：`backend/src/main/resources/db/migration/`
-- 当前最新迁移：`V24`
+- 当前最新迁移：`V25`
 - 下一次可用版本：`V25`
 
 ## 1. 全局约定
@@ -45,6 +45,10 @@
 | `user_admin_operation` | 管理员封禁/解封操作记录 | `V22` |
 | `admin_comment_operation` | 管理员评论操作记录 | `V23` |
 | `video_admin_operation` | 管理员视频下架/恢复操作记录 | `V24` |
+| `user_session` | 多设备登录会话、Refresh Token 摘要、设备信息 | `V25` |
+| `token_blacklist` | 已撤销 Access Token 的 jti 黑名单 | `V25` |
+| `password_reset_token` | 一次性密码重置凭证（仅摘要） | `V25` |
+| `user_avatar_history` | 头像历史、审核状态与当前头像标记 | `V25` |
 
 另有 Flyway 自管表 `flyway_schema_history`，不属于业务表。
 
@@ -131,7 +135,7 @@ erDiagram
 | `username_normalized` | VARCHAR(20) utf8mb4_bin | NOT NULL，UNIQUE `uk_user_username_normalized` | trim + 小写，唯一性依据 |
 | `password_hash` | VARCHAR(100) | NOT NULL | BCrypt 哈希 |
 | `nickname` | VARCHAR(20) | NOT NULL | 昵称 |
-| `nickname_normalized` | VARCHAR(20) | NOT NULL，UNIQUE `uk_user_nickname_normalized` | NFKC + 小写 + 空白折叠；`V6` 回填用 LOWER(TRIM) |
+| `nickname_normalized` | VARCHAR(128) utf8mb4_bin | NOT NULL，UNIQUE `uk_user_nickname_normalized` | NFKC + 小写 + 空白折叠；`V25` 扩容以容纳兼容字符展开结果，`V6` 回填为 LOWER(TRIM) |
 | `avatar_url` | VARCHAR(500) | NULL | 头像地址 |
 | `bio` | VARCHAR(200) | NULL | 个人简介；资料页可编辑，最多 200 字符 |
 | `role` | VARCHAR(20) | NOT NULL DEFAULT 'USER' | `USER` / `ADMIN` / `SUPER_ADMIN`（F-27 扩展取值，无结构变更） |
@@ -304,6 +308,23 @@ erDiagram
 
 仅追加，不随视频逻辑删除而清理；下架与恢复在同一事务内写入。本表只覆盖视频下架/恢复，不等于全站审计。
 
+### 4.18 `V25` 账号安全与头像历史
+
+| 表 | 关键字段 | 索引与约束 |
+|---|---|---|
+| `user_session` | `session_id`、`user_id`、`refresh_token_hash`、`previous_refresh_token_hash`、`device_name`、`os`、`browser`、`ip_address`、`user_agent`、`login_at`、`last_active_at`、`expires_at`、`revoked_at`、`status` | `uk_user_session_session_id`；`idx_user_session_user_status`、`idx_user_session_refresh_hash`、`idx_user_session_previous_hash`、`idx_user_session_expires_at` |
+| `token_blacklist` | `jti`、`user_id`、`session_id`、`expires_at` | `uk_token_blacklist_jti`；`idx_token_blacklist_expires_at` |
+| `password_reset_token` | `user_id`、`token_hash`、`expires_at`、`used_at`、`ip_address` | `uk_password_reset_token_hash`；`idx_password_reset_user(user_id, created_at)` |
+| `user_avatar_history` | `user_id`、`object_key`、`avatar_url`、`image_format`、`file_size`、`width`、`height`、`review_status`、`review_note`、`is_current` | `idx_avatar_history_user(user_id, created_at)`、`idx_avatar_history_current(user_id, is_current)` |
+
+说明：
+
+- `user_session.session_id` 是服务端权威设备身份；`User-Agent` 仅作展示，可伪造。
+- Refresh Token 只保存 SHA-256 摘要；轮换后旧摘要进入 `previous_refresh_token_hash` 用于重放检测。
+- `token_blacklist` 按 Access Token 的 `jti` 撤销，回收任务删除 `expires_at < now` 的记录。
+- `password_reset_token` 一次性使用；`used_at` 非空或过期即失效。
+- `user_avatar_history` 用 `is_current` 区分当前头像与历史头像，`app_user.avatar_url` 仅保存当前公开地址。
+
 ## 5. Flyway 迁移历史
 
 | 版本 | 文件 | 内容 |
@@ -332,6 +353,7 @@ erDiagram
 | `V22` | `add_user_ban_and_admin_operation` | `app_user.status`、封禁信息、状态索引、`user_admin_operation` |
 | `V23` | `create_admin_comment_operation` | `admin_comment_operation` 表与评论/操作人索引 |
 | `V24` | `add_video_admin_management` | `video.review_status`/`visibility_status`、两个管理索引、`video_admin_operation` |
+| `V25` | `account_security_and_avatar_history` | `nickname_normalized` 扩容至 VARCHAR(128)、`user_session`、`token_blacklist`、`password_reset_token`、`user_avatar_history` |
 
 约束：
 

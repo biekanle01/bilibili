@@ -1,6 +1,10 @@
-import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
-import { isProtectedAuthUrl } from './auth-state'
-import { clearToken, getToken } from './auth-token'
+import axios, {
+  AxiosError,
+  type AxiosRequestConfig,
+  type InternalAxiosRequestConfig,
+} from 'axios'
+import type { AuthTokenVO } from '@/api/generated/model'
+import { clearToken, getToken, setToken } from './auth-token'
 
 export interface ApiPayload<T> {
   code: number
@@ -23,35 +27,80 @@ export class ApiError extends Error {
   }
 }
 
+const baseURL = import.meta.env.VITE_API_BASE_URL ?? '/api'
+
 /**
  * 全站唯一 Axios 实例：统一 Base URL、超时与响应解包。
+ * withCredentials 用于携带 HttpOnly Refresh Cookie。
  */
 export const axiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api',
+  baseURL,
   timeout: 10_000,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 })
 
 /**
- * 仅当 401 来自受保护接口且本地存在 Token 时才清理登录态。
- * 登录 / 注册与公开视频接口的 401 不得触发登出。
+ * 独立实例执行刷新，避免刷新请求本身再次进入 401 刷新流程。
  */
-function clearAuthIfUnauthorized(
-  status: number | undefined,
-  url: string | undefined,
-  method: string | undefined,
-): void {
-  if (status !== 401 || !getToken() || !isProtectedAuthUrl(url, method)) {
-    return
+const refreshClient = axios.create({
+  baseURL,
+  timeout: 10_000,
+  withCredentials: true,
+})
+
+interface RetriableConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean
+}
+
+let refreshPromise: Promise<AuthTokenVO> | null = null
+
+/**
+ * 单次刷新协调：并发 401 共享同一个刷新请求与新的 Access Token。
+ */
+export function refreshSession(): Promise<AuthTokenVO> {
+  if (!refreshPromise) {
+    refreshPromise = refreshClient
+      .post('/auth/refresh')
+      .then((response) => {
+        const payload = response.data as ApiPayload<AuthTokenVO> | null
+        if (!payload || typeof payload.code !== 'number' || payload.code !== 0 || !payload.data) {
+          throw new ApiError(
+            payload && typeof payload.code === 'number' ? payload.code : -1,
+            payload?.message || '登录状态已失效',
+            response.status,
+          )
+        }
+        setToken(payload.data.token)
+        return payload.data
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
   }
-  clearToken()
+  return refreshPromise
+}
+
+/** 登录、注册、刷新与找回密码请求不携带旧 Access Token。 */
+function shouldAttachToken(url: string): boolean {
+  return !(
+    url.startsWith('/auth/login') ||
+    url.startsWith('/auth/register') ||
+    url.startsWith('/auth/refresh') ||
+    url.startsWith('/auth/password-reset')
+  )
+}
+
+/** 非认证接口的 401 才尝试刷新，避免登录失败触发刷新循环。 */
+function shouldAttemptRefresh(url: string): boolean {
+  return !url.startsWith('/auth/')
 }
 
 axiosInstance.interceptors.request.use((config) => {
   const url = config.url ?? ''
-  if (!url.startsWith('/auth/')) {
+  if (shouldAttachToken(url)) {
     const token = getToken()
     if (token) {
       config.headers.set('Authorization', `Bearer ${token}`)
@@ -71,8 +120,23 @@ axiosInstance.interceptors.response.use(
     }
     return response.data as never
   },
-  (error: AxiosError<ApiPayload<unknown>>) => {
-    clearAuthIfUnauthorized(error.response?.status, error.config?.url, error.config?.method)
+  async (error: AxiosError<ApiPayload<unknown>>) => {
+    const config = error.config as RetriableConfig | undefined
+    const status = error.response?.status
+    const url = config?.url ?? ''
+
+    if (status === 401 && config && !config._retry && shouldAttemptRefresh(url)) {
+      config._retry = true
+      try {
+        const refreshed = await refreshSession()
+        config.headers.set('Authorization', `Bearer ${refreshed.token}`)
+        return await axiosInstance.request(config)
+      } catch {
+        // 会话已撤销或 Refresh Token 失效：统一清理登录状态
+        clearToken()
+      }
+    }
+
     const payload = error.response?.data
     if (payload && typeof payload === 'object' && typeof payload.code === 'number') {
       return Promise.reject(

@@ -1,10 +1,16 @@
 package com.example.backend.service.impl;
 
+import com.example.backend.common.AvatarReviewStatus;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
 import com.example.backend.common.SensitiveWordChecker;
 import com.example.backend.entity.User;
+import com.example.backend.entity.UserAvatarHistory;
+import com.example.backend.mapper.UserAvatarHistoryMapper;
 import com.example.backend.mapper.UserMapper;
+import com.example.backend.service.AvatarHistoryService;
+import com.example.backend.service.AvatarReviewService;
+import com.example.backend.storage.AvatarUrlResolver;
 import com.example.backend.storage.StorageService;
 import com.example.backend.storage.StoredObject;
 import com.example.backend.vo.AvatarUploadVO;
@@ -17,7 +23,13 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +39,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,34 +47,86 @@ import static org.mockito.Mockito.when;
 class AvatarUploadTest {
 
     private static final long MAX_AVATAR_SIZE = 5L * 1024 * 1024;
+    private static final String OLD_AVATAR = "http://localhost:9000/bilibili-media/avatars/1/old.png";
 
     private UserMapper userMapper;
     private StorageService storageService;
+    private AvatarReviewService avatarReviewService;
+    private UserAvatarHistoryMapper avatarHistoryMapper;
     private ProfileServiceImpl profileService;
 
     @BeforeEach
     void setUp() {
         userMapper = mock(UserMapper.class);
         storageService = mock(StorageService.class);
+        avatarReviewService = mock(AvatarReviewService.class);
+        avatarHistoryMapper = mock(UserAvatarHistoryMapper.class);
+        AvatarUrlResolver avatarUrlResolver = mock(AvatarUrlResolver.class);
+        when(avatarUrlResolver.resolve(anyString()))
+                .thenAnswer(invocation -> "http://localhost:9000/bilibili-media/" + invocation.getArgument(0));
+        when(avatarReviewService.review(anyString(), anyLong(), any()))
+                .thenReturn(AvatarReviewService.ReviewOutcome.pending("等待人工审核"));
         profileService = new ProfileServiceImpl(userMapper, new SensitiveWordChecker(), storageService,
-                ProfileServiceImplTest.minioProperties(), MAX_AVATAR_SIZE);
+                avatarUrlResolver, avatarReviewService, mock(AvatarHistoryService.class),
+                avatarHistoryMapper, MAX_AVATAR_SIZE);
     }
 
     @ParameterizedTest
     @MethodSource("supportedImages")
-    void shouldUploadSupportedImageTypes(byte[] content, String contentType, String extension) {
-        stubSuccessfulUpload();
+    void pendingReview_shouldKeepCurrentAvatarAndRecordHistory(byte[] content, String contentType, String extension) {
+        User user = user(1L, OLD_AVATAR, 2);
+        when(userMapper.selectById(1L)).thenReturn(user);
+        stubUpload();
 
-        AvatarUploadVO result = profileService.uploadAvatar(1L, multipart("avatar." + extension, contentType, content), 2);
+        AvatarUploadVO result = profileService.uploadAvatar(1L,
+                multipart("avatar." + extension, contentType, content), 2);
 
-        assertThat(result.avatarUrl())
+        assertThat(result.reviewStatus()).isEqualTo("PENDING");
+        assertThat(result.avatarUrl()).isEqualTo(OLD_AVATAR);
+        assertThat(result.pendingAvatarUrl())
                 .startsWith("http://localhost:9000/bilibili-media/avatars/1/")
                 .endsWith("." + extension);
-        assertThat(result.version()).isEqualTo(3);
-        assertThat(result.updatedAt()).isEqualTo(java.time.LocalDateTime.of(2026, 11, 29, 10, 0));
+        assertThat(result.version()).isEqualTo(2);
         ArgumentCaptor<String> objectKey = ArgumentCaptor.forClass(String.class);
         verify(storageService).upload(any(Path.class), objectKey.capture(), eq(contentType), eq(false));
         assertThat(objectKey.getValue()).startsWith("avatars/1/").endsWith("." + extension);
+        verify(avatarHistoryMapper).insert(any(UserAvatarHistory.class));
+        verify(userMapper, never()).updateAvatar(anyLong(), anyString(), anyInt());
+    }
+
+    @Test
+    void approvedReview_shouldBecomeCurrentAvatar() {
+        User user = user(1L, OLD_AVATAR, 2);
+        User latest = user(1L, "http://localhost:9000/bilibili-media/avatars/1/new.png", 3);
+        when(userMapper.selectById(1L)).thenReturn(user, latest);
+        when(avatarReviewService.review(anyString(), anyLong(), any()))
+                .thenReturn(AvatarReviewService.ReviewOutcome.approved("ok"));
+        when(userMapper.updateAvatar(anyLong(), anyString(), anyInt())).thenReturn(1);
+        stubUpload();
+
+        AvatarUploadVO result = profileService.uploadAvatar(1L,
+                multipart("avatar.png", "image/png", png()), 2);
+
+        assertThat(result.reviewStatus()).isEqualTo("APPROVED");
+        assertThat(result.pendingAvatarUrl()).isNull();
+        assertThat(result.version()).isEqualTo(3);
+        verify(userMapper).updateAvatar(eq(1L), anyString(), eq(2));
+        verify(avatarHistoryMapper).markCurrent(anyLong(), eq(1L));
+    }
+
+    @Test
+    void rejectedReview_shouldNotChangeCurrentAvatar() {
+        when(userMapper.selectById(1L)).thenReturn(user(1L, OLD_AVATAR, 2));
+        when(avatarReviewService.review(anyString(), anyLong(), any()))
+                .thenReturn(AvatarReviewService.ReviewOutcome.rejected("违规"));
+        stubUpload();
+
+        AvatarUploadVO result = profileService.uploadAvatar(1L,
+                multipart("avatar.png", "image/png", png()), 2);
+
+        assertThat(result.reviewStatus()).isEqualTo("REJECTED");
+        assertThat(result.avatarUrl()).isEqualTo(OLD_AVATAR);
+        verify(userMapper, never()).updateAvatar(anyLong(), anyString(), anyInt());
     }
 
     @Test
@@ -128,53 +191,6 @@ class AvatarUploadTest {
     }
 
     @Test
-    void shouldDeleteNewObjectWhenConditionalUpdateFails() {
-        stubUploadResponse();
-        when(userMapper.selectById(1L)).thenReturn(user(1L, null, 2));
-        when(userMapper.updateAvatar(anyLong(), anyString(), anyInt())).thenReturn(0);
-
-        BusinessException exception = exceptionOf(() -> profileService.uploadAvatar(1L,
-                multipart("avatar.png", "image/png", png()), 2));
-
-        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.PROFILE_VERSION_CONFLICT);
-        ArgumentCaptor<String> objectKey = ArgumentCaptor.forClass(String.class);
-        verify(storageService).upload(any(Path.class), objectKey.capture(), eq("image/png"), eq(false));
-        verify(storageService).delete(objectKey.getValue());
-    }
-
-    @Test
-    void shouldDeleteOldAvatarAfterSuccessfulUpdate() {
-        User user = user(1L, "http://localhost:9000/bilibili-media/avatars/1/old.png", 2);
-        User latest = user(1L, "http://localhost:9000/bilibili-media/avatars/1/new.png", 3);
-        when(userMapper.selectById(1L)).thenReturn(user, latest);
-        stubUploadResponse();
-        when(userMapper.updateAvatar(anyLong(), anyString(), anyInt())).thenReturn(1);
-
-        AvatarUploadVO result = profileService.uploadAvatar(1L,
-                multipart("avatar.png", "image/png", png()), 2);
-
-        assertThat(result.version()).isEqualTo(3);
-        verify(storageService).delete("avatars/1/old.png");
-    }
-
-    @Test
-    void shouldIgnoreOldAvatarDeletionFailure() {
-        User user = user(1L, "http://localhost:9000/bilibili-media/avatars/1/old.png", 2);
-        User latest = user(1L, "http://localhost:9000/bilibili-media/avatars/1/new.png", 3);
-        when(userMapper.selectById(1L)).thenReturn(user, latest);
-        stubUploadResponse();
-        when(userMapper.updateAvatar(anyLong(), anyString(), anyInt())).thenReturn(1);
-        doThrow(new BusinessException(ErrorCode.INTERNAL_ERROR, "对象存储操作失败"))
-                .when(storageService).delete("avatars/1/old.png");
-
-        AvatarUploadVO result = profileService.uploadAvatar(1L,
-                multipart("avatar.png", "image/png", png()), 2);
-
-        assertThat(result.version()).isEqualTo(3);
-        assertThat(result.avatarUrl()).startsWith("http://localhost:9000/bilibili-media/avatars/1/");
-    }
-
-    @Test
     void shouldRejectMissingAvatarVersion() {
         BusinessException exception = exceptionOf(() -> profileService.uploadAvatar(1L,
                 multipart("avatar.png", "image/png", png()), null));
@@ -182,15 +198,7 @@ class AvatarUploadTest {
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
     }
 
-    private void stubSuccessfulUpload() {
-        User user = user(1L, null, 2);
-        User latest = user(1L, "http://localhost:9000/bilibili-media/avatars/1/new.png", 3);
-        when(userMapper.selectById(1L)).thenReturn(user, latest);
-        stubUploadResponse();
-        when(userMapper.updateAvatar(anyLong(), anyString(), anyInt())).thenReturn(1);
-    }
-
-    private void stubUploadResponse() {
+    private void stubUpload() {
         when(storageService.upload(any(Path.class), anyString(), anyString(), anyBoolean()))
                 .thenAnswer(invocation -> {
                     String objectKey = invocation.getArgument(1);
@@ -198,6 +206,12 @@ class AvatarUploadTest {
                     return new StoredObject(objectKey,
                             "http://localhost:9000/bilibili-media/" + objectKey, 100, contentType);
                 });
+        when(avatarHistoryMapper.insert(any(UserAvatarHistory.class))).thenAnswer(invocation -> {
+            UserAvatarHistory history = invocation.getArgument(0);
+            history.setId(10L);
+            history.setCreatedAt(LocalDateTime.now());
+            return 1;
+        });
     }
 
     private MultipartFile multipart(String filename, String contentType, byte[] content) {
@@ -225,13 +239,22 @@ class AvatarUploadTest {
     }
 
     private static byte[] jpeg() {
-        return new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0,
-                0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01};
+        return render("jpg", BufferedImage.TYPE_INT_RGB);
     }
 
     private static byte[] png() {
-        return new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-                0x00, 0x00, 0x00, 0x0D};
+        return render("png", BufferedImage.TYPE_INT_ARGB);
+    }
+
+    private static byte[] render(String format, int imageType) {
+        try {
+            BufferedImage image = new BufferedImage(200, 200, imageType);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            ImageIO.write(image, format, output);
+            return output.toByteArray();
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
     }
 
     private static byte[] webp() {

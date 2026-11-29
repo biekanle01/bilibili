@@ -228,9 +228,12 @@ export default function LoginPage() {
         </form>
       </div>
 
-      <div className="mt-4 text-center text-sm">
+      <div className="mt-4 flex items-center justify-center gap-4 text-sm">
         <Link className="text-muted-foreground underline-offset-4 hover:underline" to="/">
           返回首页
+        </Link>
+        <Link className="text-muted-foreground underline-offset-4 hover:underline" to="/password-reset">
+          忘记密码
         </Link>
       </div>
     </div>

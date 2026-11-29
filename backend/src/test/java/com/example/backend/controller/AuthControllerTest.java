@@ -4,7 +4,9 @@ import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
 import com.example.backend.common.GlobalExceptionHandler;
 import com.example.backend.dto.RegisterRequest;
+import com.example.backend.security.AuthCookieService;
 import com.example.backend.service.AuthService;
+import com.example.backend.service.AuthSessionResult;
 import com.example.backend.vo.AuthTokenVO;
 import com.example.backend.vo.UserVO;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,19 +27,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthControllerTest {
 
     private final AuthService authService = mock(AuthService.class);
+    private final AuthCookieService authCookieService = mock(AuthCookieService.class);
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(new AuthController(authService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new AuthController(authService, authCookieService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
 
     @Test
     void register_shouldReturnTokenAndPublicUserFields() throws Exception {
-        when(authService.register(any(RegisterRequest.class))).thenReturn(authToken());
+        when(authService.register(any(RegisterRequest.class), any())).thenReturn(authSession());
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -57,7 +60,7 @@ class AuthControllerTest {
 
     @Test
     void register_shouldReturnConflictWhenUsernameExists() throws Exception {
-        when(authService.register(any(RegisterRequest.class)))
+        when(authService.register(any(RegisterRequest.class), any()))
                 .thenThrow(new BusinessException(ErrorCode.CONFLICT, "用户名已存在"));
 
         mockMvc.perform(post("/api/auth/register")
@@ -80,7 +83,7 @@ class AuthControllerTest {
 
     @Test
     void login_shouldReturnUnauthorizedWithUnifiedMessage() throws Exception {
-        when(authService.login(any()))
+        when(authService.login(any(), any()))
                 .thenThrow(new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误"));
 
         mockMvc.perform(post("/api/auth/login")
@@ -92,8 +95,12 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.data").doesNotExist());
     }
 
+    private AuthSessionResult authSession() {
+        return new AuthSessionResult(authToken(), "refresh-token", LocalDateTime.now().plusDays(7));
+    }
+
     private AuthTokenVO authToken() {
-        return new AuthTokenVO("jwt-token", 86400,
+        return AuthTokenVO.of("jwt-token", 86400, 1209600,
                 new UserVO("1", "Alice_01", "爱丽丝", null, "USER", LocalDateTime.of(2026, 11, 28, 22, 0)));
     }
 }

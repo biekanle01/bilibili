@@ -69,6 +69,8 @@
 |---|---|
 | `OPTIONS /**` | CORS 预检全部放行 |
 | `POST /api/auth/register`、`POST /api/auth/login` | 注册与登录 |
+| `POST /api/auth/refresh`、`POST /api/auth/logout` | 刷新 Access Token、退出当前设备（Refresh Token 走 HttpOnly Cookie） |
+| `POST /api/auth/password-reset/request`、`POST /api/auth/password-reset/confirm` | 密码找回（统一响应，避免账号枚举） |
 | `GET /api/videos/**` | 视频列表、详情、处理状态、点赞/收藏/弹幕等 GET 状态查询 |
 | `GET /api/video-categories` | 分类字典 |
 | `GET /api/users/*/space`、`GET /api/users/*/videos` | 个人主页与用户投稿 |
@@ -79,7 +81,9 @@
 
 ### 2.2 需要登录
 
-除上述公开接口外，全部需要 `Authorization: Bearer <JWT>`。包括：当前用户、个人资料、评论写操作、点赞/收藏写操作、我的收藏、上传、观看历史、关注/取关、关注/粉丝列表、我的投稿、投稿编辑/删除、通知、弹幕写操作与举报。
+除上述公开接口外，全部需要 `Authorization: Bearer <Access Token>`。包括：当前用户、个人资料、密码修改、登录设备会话、头像历史、评论写操作、点赞/收藏写操作、我的收藏、上传、观看历史、关注/取关、关注/粉丝列表、我的投稿、投稿编辑/删除、通知、弹幕写操作与举报。
+
+> Access Token 为短期 HS256 JWT（默认 900 秒，含 `sub/jti/sid/typ=access`）；Refresh Token 为不透明随机串，通过 `HttpOnly + SameSite` Cookie 下发。旧版无 `typ/sid` 的单 Token 会被拒绝，需要重新登录。
 
 ### 2.3 管理员
 
@@ -96,8 +100,10 @@ Controller：`controller/AuthController.java`、`controller/UserController.java`
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| POST | `/api/auth/register` | 公开 | 注册并签发 JWT；body `{username,password,nickname?}` |
-| POST | `/api/auth/login` | 公开 | 登录，返回 `AuthTokenVO{token,user}` |
+| POST | `/api/auth/register` | 公开 | 注册并签发双 Token；body `{username,password,nickname?}` |
+| POST | `/api/auth/login` | 公开 | 登录，返回 `AuthTokenVO{token,accessToken,expiresIn,refreshExpiresIn,user}`，Refresh Token 写入 HttpOnly Cookie |
+| POST | `/api/auth/refresh` | 公开（Cookie） | 轮换 Refresh Token 并签发新 Access Token；旧 Refresh Token 立即失效 |
+| POST | `/api/auth/logout` | 公开（可选 Bearer） | 撤销当前会话、将 Access Token 的 `jti` 加入黑名单并清除 Cookie |
 | GET | `/api/users/me` | JWT | 当前用户，`UserVO` 含 `role` |
 
 ### 3.2 个人资料
@@ -109,7 +115,25 @@ Controller：`controller/ProfileController.java`
 | GET | `/api/users/me/profile` | JWT | 资料详情，含 `bio` 与 `version` |
 | PATCH | `/api/users/me/profile` | JWT | 修改昵称与个人简介，body `{nickname,version,bio?}`，乐观锁；`bio` 缺省不修改、空字符串清空，≤200 码点 |
 | GET | `/api/users/me/nickname-availability` | JWT | 昵称可用性，`?nickname=` |
-| POST | `/api/users/me/avatar` | JWT | multipart `file`，可带 `version`；JPG/PNG/WebP ≤ 5MB |
+| POST | `/api/users/me/avatar` | JWT | multipart `file`，可带 `version`；JPG/PNG/WebP ≤ 5MB；新头像进入 PENDING 审核，审核通过后才成为当前头像 |
+| GET | `/api/users/me/avatar-history` | JWT | 头像历史与审核状态 |
+| POST | `/api/users/me/avatar-history/{historyId}/restore` | JWT | 恢复已通过审核的历史头像，body `{version}`，遵循乐观锁 |
+| DELETE | `/api/users/me/avatar-history/{historyId}` | JWT | 删除非当前历史头像 |
+| POST | `/api/users/me/password` | JWT | 修改密码，body `{currentPassword,newPassword}`；成功后撤销全部旧会话并重签当前设备令牌 |
+
+### 3.2.1 登录设备会话
+
+Controller：`controller/SessionController.java`
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/users/me/sessions` | JWT | 当前账号全部有效会话，标记 `current` |
+| DELETE | `/api/users/me/sessions/current` | JWT | 退出当前设备并清除 Cookie |
+| DELETE | `/api/users/me/sessions/others` | JWT | 退出其他所有设备，返回撤销数量 |
+| DELETE | `/api/users/me/sessions/all` | JWT | 退出全部设备并清除 Cookie |
+| DELETE | `/api/users/me/sessions/{sessionId}` | JWT | 退出指定设备；仅能操作本人会话 |
+
+管理员人工头像审核：`GET /api/admin/users/{userId}/avatar-history`、`PUT /api/admin/users/{userId}/avatar-history/{historyId}/review`，body `{status: APPROVED|REJECTED, note?}`。
 
 ### 3.3 视频浏览、搜索、分类与播放
 

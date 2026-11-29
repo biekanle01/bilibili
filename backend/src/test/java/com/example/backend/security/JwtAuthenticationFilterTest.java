@@ -23,6 +23,8 @@ class JwtAuthenticationFilterTest {
 
     private UserMapper userMapper;
     private JwtService jwtService;
+    private SessionValidator sessionValidator;
+    private TokenBlacklistService tokenBlacklistService;
     private JwtAuthenticationFilter filter;
 
     @BeforeEach
@@ -33,7 +35,11 @@ class JwtAuthenticationFilterTest {
         properties.setExpireSeconds(3600);
         jwtService = new JwtService(properties);
         userMapper = mock(UserMapper.class);
-        filter = new JwtAuthenticationFilter(jwtService, userMapper);
+        sessionValidator = mock(SessionValidator.class);
+        when(sessionValidator.isActive(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        tokenBlacklistService = mock(TokenBlacklistService.class);
+        when(tokenBlacklistService.isRevoked(org.mockito.ArgumentMatchers.anyString())).thenReturn(false);
+        filter = new JwtAuthenticationFilter(jwtService, userMapper, sessionValidator, tokenBlacklistService);
         SecurityContextHolder.clearContext();
     }
 

@@ -154,6 +154,22 @@ class AdminDanmakuReportSecurityTest {
         }
 
         @Bean
+        com.example.backend.security.SessionValidator sessionValidator() {
+            com.example.backend.security.SessionValidator validator =
+                    mock(com.example.backend.security.SessionValidator.class);
+            when(validator.isActive(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+            return validator;
+        }
+
+        @Bean
+        com.example.backend.security.TokenBlacklistService tokenBlacklistService() {
+            com.example.backend.security.TokenBlacklistService service =
+                    mock(com.example.backend.security.TokenBlacklistService.class);
+            when(service.isRevoked(org.mockito.ArgumentMatchers.anyString())).thenReturn(false);
+            return service;
+        }
+
+        @Bean
         AdminDanmakuReportService adminDanmakuReportService() {
             return mock(AdminDanmakuReportService.class);
         }

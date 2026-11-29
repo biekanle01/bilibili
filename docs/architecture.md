@@ -49,7 +49,7 @@ flowchart TB
 | 职责 | 前端 | 后端 |
 |---|---|---|
 | 页面与交互 | React 页面、组件、路由、表单校验 | — |
-| 鉴权 | 保存 Token、附带 `Authorization`、401 清理登录态 | 签发/解析 JWT、按 `app_user.role` 授权 |
+| 鉴权 | 内存保存 Access Token、401 单次刷新并重试、会话/密码/头像管理页面 | 双 Token 签发与轮换、会话与黑名单、按 `app_user.role` 授权 |
 | 业务规则 | 展示、乐观更新、少量前端预校验 | 参数校验、权限、所有权、敏感词、频率限制、事务 |
 | 数据访问 | 只通过 `/api` 与预签名 URL 访问 | MyBatis-Plus + MySQL |
 | 媒体 | 预签名 PUT 直传 MinIO；播放直连 MinIO | 生成预签名、维护对象 Key、删除对象 |
@@ -122,18 +122,23 @@ flowchart TD
 sequenceDiagram
     participant FE as 前端
     participant AUTH as AuthController
+    participant SS as SessionTokenService
     participant JWT as JwtService
     participant F as JwtAuthenticationFilter
     participant SEC as SecurityConfig
     participant C as Controller
 
     FE->>AUTH: POST /api/auth/login
-    AUTH->>JWT: 校验密码并签发 HS256 Token
-    JWT-->>FE: {token, user}
-    FE->>F: 后续请求携带 Bearer Token
-    F->>F: 解析 userId，查 app_user 角色
+    AUTH->>SS: 创建会话并生成 Refresh Token
+    AUTH->>JWT: 签发短期 Access Token（jti/sid/typ）
+    JWT-->>FE: {token, user} + Set-Cookie(HttpOnly Refresh)
+    FE->>F: 后续请求携带 Bearer Access Token
+    F->>F: 校验签名/类型/有效期 → 黑名单 → 会话状态 → 用户角色
     F->>SEC: 写入 ROLE_USER / ROLE_ADMIN
     SEC->>C: 公开端点匿名放行，其余要求已认证
+    FE->>AUTH: Access 过期后 POST /api/auth/refresh（Cookie）
+    AUTH->>SS: 校验摘要并轮换 Refresh Token（重放则撤销会话）
+    AUTH-->>FE: 新 Access Token + 新 Refresh Cookie
 ```
 
 ### 5.2 上传、转码、播放
@@ -172,7 +177,7 @@ flowchart LR
 
 ## 6. 全局技术约束
 
-1. **JWT 无状态认证**：不保存服务端会话；前端 Token 存 `localStorage`；无刷新 Token 与黑名单。
+1. **双 Token 认证**：Access Token 为短期 HS256 JWT（`jti/sid/typ=access`），仅存前端内存；Refresh Token 为不透明随机串，仅存服务端 SHA-256 摘要，通过 HttpOnly + SameSite Cookie 下发。服务端保存 `user_session`，登出按 `jti` 写入 `token_blacklist`，撤销会话后其 Access Token 立即被过滤器拒绝。
 2. **角色即时生效**：JWT 只保存 `userId`，每次请求从 `app_user.role` 重新授权；角色变更无需重新登录。
 3. **公开端点必须显式放行**：`SecurityConfig` 中新增公开接口需增加 matcher；`GET /api/videos/**` 为通配公开，写方法仍需 JWT。
 4. **视频可见性门槛**：只有 `processing_status = COMPLETED` 且未逻辑删除的视频可出现在列表、搜索、详情、收藏、历史、弹幕与投稿列表。

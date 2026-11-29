@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { cn } from '@/lib/utils'
+import { safeUrl } from '@/lib/safe-url'
 
 const SIZE_CLASS = {
   sm: 'size-8 text-sm',
@@ -27,11 +28,12 @@ export default function UserAvatar({
 }: UserAvatarProps) {
   const initial = Array.from(nickname ?? '')[0]?.toUpperCase() ?? ''
   const sizeClass = SIZE_CLASS[size]
+  const safeSrc = safeUrl(src)
 
-  if (src) {
+  if (safeSrc) {
     return (
       <img
-        src={src}
+        src={safeSrc}
         alt={nickname ?? '用户头像'}
         className={cn('shrink-0 object-cover', sizeClass, className)}
         style={style}

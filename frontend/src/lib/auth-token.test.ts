@@ -1,38 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearToken, getToken, setToken, subscribeToken } from './auth-token'
 
-function installStorage(): Map<string, string> {
-  const store = new Map<string, string>()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      store.set(key, value)
-    },
-    removeItem: (key: string) => {
-      store.delete(key)
-    },
-  })
-  return store
-}
-
 describe('auth-token', () => {
   beforeEach(() => {
-    installStorage()
+    clearToken()
   })
 
-  it('读写与清除 Token', () => {
+  it('读写与清除内存中的 Access Token', () => {
     expect(getToken()).toBeNull()
-    setToken('jwt-token')
-    expect(getToken()).toBe('jwt-token')
+    setToken('access-token')
+    expect(getToken()).toBe('access-token')
     clearToken()
     expect(getToken()).toBeNull()
+  })
+
+  it('不写入 localStorage，避免 XSS 持久化窃取', () => {
+    const setItem = vi.fn()
+    vi.stubGlobal('localStorage', { setItem, getItem: vi.fn(), removeItem: vi.fn() })
+    setToken('access-token')
+    expect(setItem).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 
   it('变化时通知订阅者，退订后不再通知', () => {
     const listener = vi.fn()
     const unsubscribe = subscribeToken(listener)
 
-    setToken('jwt-token')
+    setToken('access-token')
     expect(listener).toHaveBeenCalledTimes(1)
 
     clearToken()

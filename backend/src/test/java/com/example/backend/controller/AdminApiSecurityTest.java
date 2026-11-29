@@ -8,6 +8,8 @@ import com.example.backend.security.JwtProperties;
 import com.example.backend.security.JwtService;
 import com.example.backend.security.RestAccessDeniedHandler;
 import com.example.backend.security.RestAuthenticationEntryPoint;
+import com.example.backend.security.SessionValidator;
+import com.example.backend.security.TokenBlacklistService;
 import com.example.backend.service.AdminAdministratorService;
 import com.example.backend.service.AdminDashboardService;
 import com.example.backend.vo.AdminAccountVO;
@@ -173,6 +175,20 @@ class AdminApiSecurityTest {
         @Bean
         UserMapper userMapper() {
             return mock(UserMapper.class);
+        }
+
+        @Bean
+        SessionValidator sessionValidator() {
+            SessionValidator validator = mock(SessionValidator.class);
+            when(validator.isActive(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+            return validator;
+        }
+
+        @Bean
+        TokenBlacklistService tokenBlacklistService() {
+            TokenBlacklistService service = mock(TokenBlacklistService.class);
+            when(service.isRevoked(org.mockito.ArgumentMatchers.anyString())).thenReturn(false);
+            return service;
         }
 
         @Bean

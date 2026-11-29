@@ -1,12 +1,15 @@
 package com.example.backend.config;
 
 import com.example.backend.mapper.UserMapper;
-import com.example.backend.security.JwtAuthenticationFilter;
-import com.example.backend.security.JwtProperties;
+import com.example.backend.security.AuthCookieProperties;
+import com.example.backend.security.JwtAuthenticationFilter;import com.example.backend.security.JwtProperties;
 import com.example.backend.security.JwtService;
+import com.example.backend.security.PasswordResetProperties;
 import com.example.backend.security.RestAccessDeniedHandler;
 import com.example.backend.security.RestAuthenticationEntryPoint;
 import com.example.backend.security.SecurityProperties;
+import com.example.backend.security.SessionValidator;
+import com.example.backend.security.TokenBlacklistService;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,26 +31,34 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  */
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties({JwtProperties.class, SecurityProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, SecurityProperties.class,
+        AuthCookieProperties.class, PasswordResetProperties.class, AvatarProperties.class})
 public class SecurityConfig {
 
     private final JwtService jwtService;
     private final UserMapper userMapper;
+    private final SessionValidator sessionValidator;
+    private final TokenBlacklistService tokenBlacklistService;
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
 
     public SecurityConfig(JwtService jwtService, UserMapper userMapper,
+                          SessionValidator sessionValidator,
+                          TokenBlacklistService tokenBlacklistService,
                           RestAuthenticationEntryPoint authenticationEntryPoint,
                           RestAccessDeniedHandler accessDeniedHandler) {
         this.jwtService = jwtService;
         this.userMapper = userMapper;
+        this.sessionValidator = sessionValidator;
+        this.tokenBlacklistService = tokenBlacklistService;
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
     }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        JwtAuthenticationFilter jwtAuthenticationFilter = new JwtAuthenticationFilter(jwtService, userMapper);
+        JwtAuthenticationFilter jwtAuthenticationFilter = new JwtAuthenticationFilter(
+                jwtService, userMapper, sessionValidator, tokenBlacklistService);
         http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
@@ -60,7 +71,9 @@ public class SecurityConfig {
                         // 超级管理员专属接口必须声明在通用管理员规则之前
                         .requestMatchers("/api/admin/administrators/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
-                        .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/register", "/api/auth/login",
+                                "/api/auth/refresh", "/api/auth/logout",
+                                "/api/auth/password-reset/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/videos/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/video-categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users/*/space", "/api/users/*/videos").permitAll()

@@ -14,6 +14,12 @@ public final class ProfileValidation {
 
     public static final int MAX_BIO_CODE_POINTS = 200;
 
+    /**
+     * 规范化昵称的最大码点数。NFKC 可能把兼容字符展开为多个码点，因此规范化结果
+     * 与展示长度分开校验，数据库列按该上限扩容。
+     */
+    public static final int MAX_NORMALIZED_CODE_POINTS = 64;
+
     private static final String INVALID_NICKNAME = "nickname: 昵称长度需为 2–16 个字符，且不能包含控制字符";
 
     private static final String INVALID_BIO = "bio: 个人简介不能超过 200 个字符";
@@ -65,6 +71,21 @@ public final class ProfileValidation {
 
     public static int codePointLength(String value) {
         return value == null ? 0 : value.codePointCount(0, value.length());
+    }
+
+    /**
+     * 计算唯一化昵称，并校验规范化后的码点长度与唯一性使用完全一致的规则。
+     *
+     * @throws BusinessException 规范化结果为空或超过 {@link #MAX_NORMALIZED_CODE_POINTS}
+     */
+    public static String requireValidNormalized(String nickname) {
+        String normalized = normalize(nickname);
+        int length = codePointLength(normalized);
+        if (length == 0 || length > MAX_NORMALIZED_CODE_POINTS) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "nickname: 昵称规范化后长度需为 1–" + MAX_NORMALIZED_CODE_POINTS + " 个字符");
+        }
+        return normalized;
     }
 
     /**

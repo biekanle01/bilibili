@@ -1,4 +1,9 @@
-const TOKEN_KEY = 'bilibili_token'
+/**
+ * Access Token 仅保存在内存中，避免被 XSS 从 localStorage 读取。
+ * Refresh Token 由服务端通过 HttpOnly Cookie 下发，前端不可读取。
+ * 页面刷新后 Access Token 丢失，由 AuthProvider 调用 /auth/refresh 重新获取。
+ */
+let accessToken: string | null = null
 
 type TokenListener = () => void
 
@@ -9,19 +14,19 @@ function notify(): void {
 }
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
+  return accessToken
 }
 
 export function setToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token)
+  accessToken = token
   notify()
 }
 
 export function clearToken(): void {
-  if (localStorage.getItem(TOKEN_KEY) === null) {
+  if (accessToken === null) {
     return
   }
-  localStorage.removeItem(TOKEN_KEY)
+  accessToken = null
   notify()
 }
 

@@ -13,7 +13,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -21,7 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 解析 Bearer Token 并建立认证上下文。
+ * 解析 Bearer Access Token 并建立认证上下文。
+ * 依次校验：签名/签发方/有效期/Token 类型 → jti 黑名单 → 会话有效 → 用户状态与角色。
  * 解析失败时匿名放行，由受保护接口的授权规则决定是否返回 401。
  */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -30,10 +30,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserMapper userMapper;
+    private final SessionValidator sessionValidator;
+    private final TokenBlacklistService tokenBlacklistService;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserMapper userMapper) {
+    public JwtAuthenticationFilter(JwtService jwtService,
+                                   UserMapper userMapper,
+                                   SessionValidator sessionValidator,
+                                   TokenBlacklistService tokenBlacklistService) {
         this.jwtService = jwtService;
         this.userMapper = userMapper;
+        this.sessionValidator = sessionValidator;
+        this.tokenBlacklistService = tokenBlacklistService;
     }
 
     @Override
@@ -44,16 +51,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = header.substring(BEARER_PREFIX.length()).trim();
             if (!token.isEmpty()) {
-                authenticate(token, request);
+                authenticate(token);
             }
         }
         filterChain.doFilter(request, response);
     }
 
-    private void authenticate(String token, HttpServletRequest request) {
+    private void authenticate(String token) {
         try {
-            long userId = jwtService.parseUserId(token);
-            User user = userMapper.selectById(userId);
+            JwtService.ParsedAccessToken parsed = jwtService.parseAccessToken(token);
+            if (tokenBlacklistService.isRevoked(parsed.jti())) {
+                SecurityContextHolder.clearContext();
+                return;
+            }
+            if (!sessionValidator.isActive(parsed.sessionId())) {
+                SecurityContextHolder.clearContext();
+                return;
+            }
+            User user = userMapper.selectById(parsed.userId());
             if (user == null) {
                 SecurityContextHolder.clearContext();
                 return;
@@ -73,8 +88,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
             }
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                    Long.toString(userId), null, authorities);
-            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    Long.toString(parsed.userId()), null, authorities);
+            authentication.setDetails(new AuthenticatedSession(parsed.userId(), parsed.sessionId(), parsed.jti()));
             SecurityContextHolder.getContext().setAuthentication(authentication);
         } catch (JwtException | IllegalArgumentException exception) {
             SecurityContextHolder.clearContext();

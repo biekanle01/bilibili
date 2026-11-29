@@ -3,6 +3,7 @@ import { Play } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import type { VideoListItemVO } from '@/api/generated/model/videoListItemVO'
 import { formatDuration, formatPlayCount } from '@/lib/format'
+import { safeUrl } from '@/lib/safe-url'
 
 export default function VideoCard({ video }: { video: VideoListItemVO }) {
   return (
@@ -10,7 +11,7 @@ export default function VideoCard({ video }: { video: VideoListItemVO }) {
       <Card className="gap-0 py-0 transition-shadow group-hover:ring-foreground/25">
         <div className="relative aspect-video overflow-hidden bg-muted">
           <img
-            src={video.coverUrl ?? ''}
+            src={safeUrl(video.coverUrl) ?? ''}
             alt={video.title ?? '视频封面'}
             loading="lazy"
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
