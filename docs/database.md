@@ -118,7 +118,7 @@ erDiagram
 | `nickname` | VARCHAR(20) | NOT NULL | 昵称 |
 | `nickname_normalized` | VARCHAR(20) | NOT NULL，UNIQUE `uk_user_nickname_normalized` | NFKC + 小写 + 空白折叠；`V6` 回填用 LOWER(TRIM) |
 | `avatar_url` | VARCHAR(500) | NULL | 头像地址 |
-| `bio` | VARCHAR(200) | NULL | 个人简介；当前无编辑入口 |
+| `bio` | VARCHAR(200) | NULL | 个人简介；资料页可编辑，最多 200 字符 |
 | `role` | VARCHAR(20) | NOT NULL DEFAULT 'USER' | `USER` / `ADMIN` |
 | `version` | INT | NOT NULL DEFAULT 0 | 资料乐观锁 |
 | `created_at` / `updated_at` | DATETIME | NOT NULL | 时间 |

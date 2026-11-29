@@ -30,6 +30,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -39,7 +40,7 @@ import java.util.UUID;
 @Service
 public class ProfileServiceImpl implements ProfileService {
 
-    private static final List<String> EDITABLE_FIELDS = List.of("nickname", "avatarUrl");
+    private static final List<String> EDITABLE_FIELDS = List.of("nickname", "avatarUrl", "bio");
     private static final String NICKNAME_TAKEN_MESSAGE = "nickname: 昵称已被占用";
     private static final String NICKNAME_SENSITIVE_MESSAGE = "nickname: 昵称包含敏感词";
     private static final String VERSION_CONFLICT_MESSAGE = "资料已在其他页面更新，请刷新后重试";
@@ -74,14 +75,18 @@ public class ProfileServiceImpl implements ProfileService {
 
     @Override
     @Transactional
-    public UserProfileVO updateNickname(long userId, UpdateProfileRequest request) {
+    public UserProfileVO updateProfile(long userId, UpdateProfileRequest request) {
         User user = requireUser(userId);
         String nickname = ProfileValidation.requireValidNickname(request.nickname());
         String normalized = ProfileValidation.normalize(nickname);
         if (sensitiveWordChecker.contains(normalized)) {
             throw new BusinessException(ErrorCode.NICKNAME_SENSITIVE, NICKNAME_SENSITIVE_MESSAGE);
         }
-        if (normalized.equals(currentNormalized(user))) {
+        // bio 为 null 表示不修改；空字符串（trim 后）表示清空简介。
+        String bio = request.bio() == null ? user.getBio() : ProfileValidation.requireValidBio(request.bio());
+        boolean nicknameChanged = !normalized.equals(currentNormalized(user));
+        boolean bioChanged = !Objects.equals(bio, user.getBio());
+        if (!nicknameChanged && !bioChanged) {
             return toVO(user);
         }
 
@@ -89,9 +94,11 @@ public class ProfileServiceImpl implements ProfileService {
         if (request.version() == null || request.version() != currentVersion) {
             throw new BusinessException(ErrorCode.PROFILE_VERSION_CONFLICT, VERSION_CONFLICT_MESSAGE);
         }
-        requireNicknameAvailable(normalized, userId);
+        if (nicknameChanged) {
+            requireNicknameAvailable(normalized, userId);
+        }
         try {
-            int updated = userMapper.updateNickname(userId, nickname, normalized, currentVersion);
+            int updated = userMapper.updateProfile(userId, nickname, normalized, bio, currentVersion);
             if (updated == 0) {
                 throw new BusinessException(ErrorCode.PROFILE_VERSION_CONFLICT, VERSION_CONFLICT_MESSAGE);
             }
@@ -269,6 +276,7 @@ public class ProfileServiceImpl implements ProfileService {
                 user.getUsername(),
                 user.getNickname(),
                 user.getAvatarUrl(),
+                user.getBio(),
                 user.getCreatedAt(),
                 user.getUpdatedAt(),
                 versionOf(user),

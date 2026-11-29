@@ -105,8 +105,8 @@ Controller：`controller/ProfileController.java`
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| GET | `/api/users/me/profile` | JWT | 资料详情，含 `version` |
-| PATCH | `/api/users/me/profile` | JWT | 修改昵称，body `{nickname,version}`，乐观锁 |
+| GET | `/api/users/me/profile` | JWT | 资料详情，含 `bio` 与 `version` |
+| PATCH | `/api/users/me/profile` | JWT | 修改昵称与个人简介，body `{nickname,version,bio?}`，乐观锁；`bio` 缺省不修改、空字符串清空，≤200 码点 |
 | GET | `/api/users/me/nickname-availability` | JWT | 昵称可用性，`?nickname=` |
 | POST | `/api/users/me/avatar` | JWT | multipart `file`，可带 `version`；JPG/PNG/WebP ≤ 5MB |
 

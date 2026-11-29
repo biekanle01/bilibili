@@ -48,6 +48,22 @@ class ProfileValidationTest {
     }
 
     @Test
+    void requireValidBio_shouldTrimAndClearBlank() {
+        assertThat(ProfileValidation.requireValidBio("  你好  ")).isEqualTo("你好");
+        assertThat(ProfileValidation.requireValidBio("   ")).isNull();
+        assertThat(ProfileValidation.requireValidBio(null)).isNull();
+    }
+
+    @Test
+    void requireValidBio_shouldLimitByCodePoints() {
+        assertThat(ProfileValidation.requireValidBio("😀".repeat(200))).hasSize(400);
+        assertThatThrownBy(() -> ProfileValidation.requireValidBio("😀".repeat(201)))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> ProfileValidation.requireValidBio("a".repeat(201)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     void truncate_shouldCutByCodePoints() {
         assertThat(ProfileValidation.truncate("abcdefghijklmnopqr", 16)).isEqualTo("abcdefghijklmnop");
         assertThat(ProfileValidation.truncate("short", 16)).isEqualTo("short");

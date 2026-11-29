@@ -12,7 +12,11 @@ public final class ProfileValidation {
 
     public static final int MAX_CODE_POINTS = 16;
 
+    public static final int MAX_BIO_CODE_POINTS = 200;
+
     private static final String INVALID_NICKNAME = "nickname: 昵称长度需为 2–16 个字符，且不能包含控制字符";
+
+    private static final String INVALID_BIO = "bio: 个人简介不能超过 200 个字符";
 
     private ProfileValidation() {
     }
@@ -26,6 +30,23 @@ public final class ProfileValidation {
             throw new BusinessException(ErrorCode.BAD_REQUEST, INVALID_NICKNAME);
         }
         return nickname;
+    }
+
+    /**
+     * 校验个人简介并返回 trim 后的展示值；空字符串返回 null 表示清空简介。
+     */
+    public static String requireValidBio(String rawBio) {
+        if (rawBio == null) {
+            return null;
+        }
+        String bio = rawBio.trim();
+        if (bio.isEmpty()) {
+            return null;
+        }
+        if (codePointLength(bio) > MAX_BIO_CODE_POINTS) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, INVALID_BIO);
+        }
+        return bio;
     }
 
     public static boolean isValidFormat(String nickname) {

@@ -56,9 +56,11 @@ class ProfileControllerTest {
                 .andExpect(jsonPath("$.data.username").value("alice_01"))
                 .andExpect(jsonPath("$.data.nickname").value("爱丽丝"))
                 .andExpect(jsonPath("$.data.avatarUrl").value("http://localhost:9000/bilibili-media/avatars/1/a.png"))
+                .andExpect(jsonPath("$.data.bio").value("热爱生活的 UP 主"))
                 .andExpect(jsonPath("$.data.version").value(3))
                 .andExpect(jsonPath("$.data.editableFields[0]").value("nickname"))
                 .andExpect(jsonPath("$.data.editableFields[1]").value("avatarUrl"))
+                .andExpect(jsonPath("$.data.editableFields[2]").value("bio"))
                 .andExpect(jsonPath("$.data.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.data.nicknameNormalized").doesNotExist())
                 .andExpect(jsonPath("$.data.isDeleted").doesNotExist());
@@ -66,7 +68,7 @@ class ProfileControllerTest {
 
     @Test
     void updateProfile_shouldPassNicknameAndVersion() throws Exception {
-        when(profileService.updateNickname(eq(1L), any(UpdateProfileRequest.class))).thenReturn(profile());
+        when(profileService.updateProfile(eq(1L), any(UpdateProfileRequest.class))).thenReturn(profile());
 
         mockMvc.perform(patch("/api/users/me/profile")
                         .principal(principal())
@@ -75,7 +77,20 @@ class ProfileControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.nickname").value("爱丽丝"));
 
-        verify(profileService).updateNickname(1L, new UpdateProfileRequest("新的昵称", 3));
+        verify(profileService).updateProfile(1L, new UpdateProfileRequest("新的昵称", 3, null));
+    }
+
+    @Test
+    void updateProfile_shouldPassBio() throws Exception {
+        when(profileService.updateProfile(eq(1L), any(UpdateProfileRequest.class))).thenReturn(profile());
+
+        mockMvc.perform(patch("/api/users/me/profile")
+                        .principal(principal())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nickname\":\"爱丽丝\",\"version\":3,\"bio\":\"新的简介\"}"))
+                .andExpect(status().isOk());
+
+        verify(profileService).updateProfile(1L, new UpdateProfileRequest("爱丽丝", 3, "新的简介"));
     }
 
     @Test
@@ -124,9 +139,10 @@ class ProfileControllerTest {
     private UserProfileVO profile() {
         return new UserProfileVO("1", "alice_01", "爱丽丝",
                 "http://localhost:9000/bilibili-media/avatars/1/a.png",
+                "热爱生活的 UP 主",
                 LocalDateTime.of(2026, 11, 28, 22, 0),
                 LocalDateTime.of(2026, 11, 29, 10, 0),
-                3, List.of("nickname", "avatarUrl"));
+                3, List.of("nickname", "avatarUrl", "bio"));
     }
 
     private UsernamePasswordAuthenticationToken principal() {

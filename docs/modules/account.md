@@ -6,7 +6,7 @@
 
 - 用户注册、登录与 JWT 签发。
 - 当前用户信息读取与会话恢复。
-- 个人资料查询、昵称修改、昵称可用性检查、头像上传。
+- 个人资料查询、昵称修改、个人简介编辑、昵称可用性检查、头像上传。
 - 用户角色（`USER` / `ADMIN`）的读取与鉴权来源。
 - 公开个人主页聚合（资料、投稿数、关注数、粉丝数、是否已关注）。
 
@@ -44,7 +44,8 @@
 ### 3.3 个人资料
 
 - 昵称：2–16 个 Unicode 码点，NFKC + 小写 + 空白折叠后写入 `nickname_normalized`，唯一索引保证不重复；敏感词由 `SensitiveWordChecker` 校验。
-- 昵称与头像都使用 `app_user.version` 乐观锁；并发修改返回 409 / `40903`。
+- 昵称、个人简介与头像都使用 `app_user.version` 乐观锁；并发修改返回 409 / `40903`。
+- 个人简介：trim 后最多 200 个 Unicode 码点，空字符串表示清空；复用 `PATCH /api/users/me/profile`，`bio` 缺省表示不修改。
 - 头像：multipart 上传，按文件魔数校验 JPG/PNG/WebP，默认上限 5MB；对象键 `avatars/{userId}/{UUID}.{ext}`；成功后尽力删除旧头像。
 - 头像存储失败不影响既有头像；版本冲突时删除新上传对象。
 
@@ -122,7 +123,7 @@ sequenceDiagram
 | 公共校验 | `common/ProfileValidation.java`、`common/SensitiveWordChecker.java`、`common/ImageTypeDetector.java` |
 | 前端页面 | `frontend/src/pages/LoginPage.tsx`、`ProfilePage.tsx`、`SpacePage.tsx` |
 | 前端登录态 | `frontend/src/contexts/AuthContext.tsx`、`lib/auth-token.ts`、`auth-state.ts`、`auth-redirect.ts`、`auth-validation.ts` |
-| 前端资料 | `frontend/src/components/profile/AvatarCard.tsx`、`AvatarCropDialog.tsx`、`NicknameField.tsx`、`lib/profile-validation.ts`、`profile-upload.ts`、`profile-state.ts` |
+| 前端资料 | `frontend/src/components/profile/AvatarCard.tsx`、`AvatarCropDialog.tsx`、`NicknameField.tsx`、`BioField.tsx`、`lib/profile-validation.ts`、`profile-bio.ts`、`profile-upload.ts`、`profile-state.ts` |
 | 前端用户展示 | `frontend/src/components/user/UserAvatar.tsx` |
 
 ## 9. 模块依赖
@@ -137,7 +138,6 @@ sequenceDiagram
 - 无刷新 Token、多设备会话、服务端登出、Token 黑名单。
 - 无密码找回、修改密码、邮箱/手机号、验证码、第三方登录。
 - 无头像历史、头像 CDN、头像内容审核。
-- 个人简介 `bio` 只有展示，没有编辑接口。
 - Token 保存在 `localStorage`，存在 XSS 窃取风险。
 - `application.yaml` 提供了本地 JWT 回退密钥；未注入 `JWT_SECRET` 时应用仍可启动，生产环境必须显式覆盖。
 - 昵称 NFKC 规范化后可能超过 `VARCHAR(20)`，属于潜在边界问题。

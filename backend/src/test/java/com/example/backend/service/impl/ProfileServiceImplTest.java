@@ -54,8 +54,9 @@ class ProfileServiceImplTest {
         assertThat(profile.username()).isEqualTo("alice_01");
         assertThat(profile.nickname()).isEqualTo("爱丽丝");
         assertThat(profile.avatarUrl()).isNull();
+        assertThat(profile.bio()).isNull();
         assertThat(profile.version()).isEqualTo(3);
-        assertThat(profile.editableFields()).containsExactly("nickname", "avatarUrl");
+        assertThat(profile.editableFields()).containsExactly("nickname", "avatarUrl", "bio");
         assertThat(profile.createdAt()).isEqualTo(LocalDateTime.of(2026, 11, 28, 22, 0));
     }
 
@@ -84,10 +85,10 @@ class ProfileServiceImplTest {
         when(userMapper.selectById(1L)).thenReturn(sampleUser(1L, "爱丽丝", null, 0));
 
         BusinessException exception = exceptionOf(() ->
-                profileService.updateNickname(1L, new UpdateProfileRequest(nickname, 0)));
+                profileService.updateProfile(1L, new UpdateProfileRequest(nickname, 0, null)));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
-        verify(userMapper, never()).updateNickname(anyLong(), anyString(), anyString(), anyInt());
+        verify(userMapper, never()).updateProfile(anyLong(), anyString(), anyString(), any(), anyInt());
     }
 
     @Test
@@ -96,14 +97,14 @@ class ProfileServiceImplTest {
         User updated = sampleUser(1L, "新的昵称", null, 3);
         when(userMapper.selectById(1L)).thenReturn(user, updated);
         when(userMapper.selectCount(any())).thenReturn(0L);
-        when(userMapper.updateNickname(anyLong(), anyString(), anyString(), anyInt())).thenReturn(1);
+        when(userMapper.updateProfile(anyLong(), anyString(), anyString(), any(), anyInt())).thenReturn(1);
 
-        UserProfileVO profile = profileService.updateNickname(1L,
-                new UpdateProfileRequest("  新的昵称  ", 2));
+        UserProfileVO profile = profileService.updateProfile(1L,
+                new UpdateProfileRequest("  新的昵称  ", 2, null));
 
         assertThat(profile.nickname()).isEqualTo("新的昵称");
         assertThat(profile.version()).isEqualTo(3);
-        verify(userMapper).updateNickname(anyLong(), anyString(), anyString(), anyInt());
+        verify(userMapper).updateProfile(anyLong(), anyString(), anyString(), any(), anyInt());
     }
 
     @Test
@@ -111,10 +112,10 @@ class ProfileServiceImplTest {
         when(userMapper.selectById(1L)).thenReturn(sampleUser(1L, "爱丽丝", null, 0));
 
         BusinessException exception = exceptionOf(() ->
-                profileService.updateNickname(1L, new UpdateProfileRequest("BadWord", 0)));
+                profileService.updateProfile(1L, new UpdateProfileRequest("BadWord", 0, null)));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NICKNAME_SENSITIVE);
-        verify(userMapper, never()).updateNickname(anyLong(), anyString(), anyString(), anyInt());
+        verify(userMapper, never()).updateProfile(anyLong(), anyString(), anyString(), any(), anyInt());
     }
 
     @Test
@@ -123,21 +124,21 @@ class ProfileServiceImplTest {
         when(userMapper.selectCount(any())).thenReturn(1L);
 
         BusinessException exception = exceptionOf(() ->
-                profileService.updateNickname(1L, new UpdateProfileRequest("鲍勃", 0)));
+                profileService.updateProfile(1L, new UpdateProfileRequest("鲍勃", 0, null)));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NICKNAME_TAKEN);
-        verify(userMapper, never()).updateNickname(anyLong(), anyString(), anyString(), anyInt());
+        verify(userMapper, never()).updateProfile(anyLong(), anyString(), anyString(), any(), anyInt());
     }
 
     @Test
     void updateNickname_shouldConvertDuplicateKeyToConflict() {
         when(userMapper.selectById(1L)).thenReturn(sampleUser(1L, "爱丽丝", null, 0));
         when(userMapper.selectCount(any())).thenReturn(0L);
-        when(userMapper.updateNickname(anyLong(), anyString(), anyString(), anyInt()))
+        when(userMapper.updateProfile(anyLong(), anyString(), anyString(), any(), anyInt()))
                 .thenThrow(new DuplicateKeyException("uk_user_nickname_normalized"));
 
         BusinessException exception = exceptionOf(() ->
-                profileService.updateNickname(1L, new UpdateProfileRequest("鲍勃", 0)));
+                profileService.updateProfile(1L, new UpdateProfileRequest("鲍勃", 0, null)));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NICKNAME_TAKEN);
     }
@@ -146,12 +147,12 @@ class ProfileServiceImplTest {
     void updateNickname_shouldShortCircuitWhenNormalizedNicknameUnchanged() {
         when(userMapper.selectById(1L)).thenReturn(sampleUser(1L, "Alice", null, 5));
 
-        UserProfileVO profile = profileService.updateNickname(1L,
-                new UpdateProfileRequest("alice", 5));
+        UserProfileVO profile = profileService.updateProfile(1L,
+                new UpdateProfileRequest("alice", 5, null));
 
         assertThat(profile.nickname()).isEqualTo("Alice");
         assertThat(profile.version()).isEqualTo(5);
-        verify(userMapper, never()).updateNickname(anyLong(), anyString(), anyString(), anyInt());
+        verify(userMapper, never()).updateProfile(anyLong(), anyString(), anyString(), any(), anyInt());
     }
 
     @Test
@@ -159,20 +160,20 @@ class ProfileServiceImplTest {
         when(userMapper.selectById(1L)).thenReturn(sampleUser(1L, "爱丽丝", null, 5));
 
         BusinessException exception = exceptionOf(() ->
-                profileService.updateNickname(1L, new UpdateProfileRequest("鲍勃", 4)));
+                profileService.updateProfile(1L, new UpdateProfileRequest("鲍勃", 4, null)));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.PROFILE_VERSION_CONFLICT);
-        verify(userMapper, never()).updateNickname(anyLong(), anyString(), anyString(), anyInt());
+        verify(userMapper, never()).updateProfile(anyLong(), anyString(), anyString(), any(), anyInt());
     }
 
     @Test
     void updateNickname_shouldRejectWhenConditionalUpdateAffectsNoRow() {
         when(userMapper.selectById(1L)).thenReturn(sampleUser(1L, "爱丽丝", null, 5));
         when(userMapper.selectCount(any())).thenReturn(0L);
-        when(userMapper.updateNickname(anyLong(), anyString(), anyString(), anyInt())).thenReturn(0);
+        when(userMapper.updateProfile(anyLong(), anyString(), anyString(), any(), anyInt())).thenReturn(0);
 
         BusinessException exception = exceptionOf(() ->
-                profileService.updateNickname(1L, new UpdateProfileRequest("鲍勃", 5)));
+                profileService.updateProfile(1L, new UpdateProfileRequest("鲍勃", 5, null)));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.PROFILE_VERSION_CONFLICT);
     }
@@ -182,9 +183,97 @@ class ProfileServiceImplTest {
         when(userMapper.selectById(1L)).thenReturn(null);
 
         BusinessException exception = exceptionOf(() ->
-                profileService.updateNickname(1L, new UpdateProfileRequest("鲍勃", 0)));
+                profileService.updateProfile(1L, new UpdateProfileRequest("鲍勃", 0, null)));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED);
+    }
+
+    @Test
+    void updateBio_shouldTrimAndIncrementVersion() {
+        User user = sampleUser(1L, "爱丽丝", null, 0);
+        User updated = sampleUser(1L, "爱丽丝", null, 1);
+        updated.setBio("你好，我是爱丽丝");
+        when(userMapper.selectById(1L)).thenReturn(user, updated);
+        when(userMapper.updateProfile(anyLong(), anyString(), anyString(), any(), anyInt())).thenReturn(1);
+
+        UserProfileVO profile = profileService.updateProfile(1L,
+                new UpdateProfileRequest("爱丽丝", 0, "  你好，我是爱丽丝  "));
+
+        assertThat(profile.bio()).isEqualTo("你好，我是爱丽丝");
+        assertThat(profile.version()).isEqualTo(1);
+        verify(userMapper, never()).selectCount(any());
+        verify(userMapper).updateProfile(1L, "爱丽丝", "爱丽丝", "你好，我是爱丽丝", 0);
+    }
+
+    @Test
+    void updateBio_shouldClearWhenBlank() {
+        User user = sampleUser(1L, "爱丽丝", null, 2);
+        user.setBio("旧简介");
+        User updated = sampleUser(1L, "爱丽丝", null, 3);
+        when(userMapper.selectById(1L)).thenReturn(user, updated);
+        when(userMapper.updateProfile(anyLong(), anyString(), anyString(), any(), anyInt())).thenReturn(1);
+
+        UserProfileVO profile = profileService.updateProfile(1L,
+                new UpdateProfileRequest("爱丽丝", 2, "   "));
+
+        assertThat(profile.bio()).isNull();
+        verify(userMapper).updateProfile(1L, "爱丽丝", "爱丽丝", null, 2);
+    }
+
+    @Test
+    void updateBio_shouldAcceptTwoHundredCodePoints() {
+        String bio = "😀".repeat(200);
+        User user = sampleUser(1L, "爱丽丝", null, 0);
+        User updated = sampleUser(1L, "爱丽丝", null, 1);
+        updated.setBio(bio);
+        when(userMapper.selectById(1L)).thenReturn(user, updated);
+        when(userMapper.updateProfile(anyLong(), anyString(), anyString(), any(), anyInt())).thenReturn(1);
+
+        UserProfileVO profile = profileService.updateProfile(1L,
+                new UpdateProfileRequest("爱丽丝", 0, bio));
+
+        assertThat(profile.bio()).isEqualTo(bio);
+    }
+
+    @Test
+    void updateBio_shouldRejectTooLong() {
+        when(userMapper.selectById(1L)).thenReturn(sampleUser(1L, "爱丽丝", null, 0));
+
+        BusinessException exception = exceptionOf(() ->
+                profileService.updateProfile(1L, new UpdateProfileRequest("爱丽丝", 0, "a".repeat(201))));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+        verify(userMapper, never()).updateProfile(anyLong(), anyString(), anyString(), any(), anyInt());
+    }
+
+    @Test
+    void updateBio_shouldTreatNullAsUnchangedWhenNicknameChanges() {
+        User user = sampleUser(1L, "爱丽丝", null, 0);
+        user.setBio("保留的简介");
+        User updated = sampleUser(1L, "鲍勃", null, 1);
+        updated.setBio("保留的简介");
+        when(userMapper.selectById(1L)).thenReturn(user, updated);
+        when(userMapper.selectCount(any())).thenReturn(0L);
+        when(userMapper.updateProfile(anyLong(), anyString(), anyString(), any(), anyInt())).thenReturn(1);
+
+        UserProfileVO profile = profileService.updateProfile(1L,
+                new UpdateProfileRequest("鲍勃", 0, null));
+
+        assertThat(profile.bio()).isEqualTo("保留的简介");
+        verify(userMapper).updateProfile(1L, "鲍勃", "鲍勃", "保留的简介", 0);
+    }
+
+    @Test
+    void updateProfile_shouldShortCircuitWhenNothingChanged() {
+        User user = sampleUser(1L, "爱丽丝", null, 5);
+        user.setBio("简介");
+        when(userMapper.selectById(1L)).thenReturn(user);
+
+        UserProfileVO profile = profileService.updateProfile(1L,
+                new UpdateProfileRequest("爱丽丝", 5, " 简介 "));
+
+        assertThat(profile.version()).isEqualTo(5);
+        verify(userMapper, never()).updateProfile(anyLong(), anyString(), anyString(), any(), anyInt());
     }
 
     private void assertNicknameUpdated(String nickname) {
@@ -192,10 +281,10 @@ class ProfileServiceImplTest {
         User updated = sampleUser(1L, nickname, null, 1);
         when(userMapper.selectById(1L)).thenReturn(user, updated);
         when(userMapper.selectCount(any())).thenReturn(0L);
-        when(userMapper.updateNickname(anyLong(), anyString(), anyString(), anyInt())).thenReturn(1);
+        when(userMapper.updateProfile(anyLong(), anyString(), anyString(), any(), anyInt())).thenReturn(1);
 
-        UserProfileVO profile = profileService.updateNickname(1L,
-                new UpdateProfileRequest(nickname, 0));
+        UserProfileVO profile = profileService.updateProfile(1L,
+                new UpdateProfileRequest(nickname, 0, null));
 
         assertThat(profile.nickname()).isEqualTo(nickname);
         assertThat(profile.version()).isEqualTo(1);

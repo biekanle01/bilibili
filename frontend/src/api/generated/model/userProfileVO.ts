@@ -12,6 +12,8 @@ export interface UserProfileVO {
   nickname: string;
   /** @nullable */
   avatarUrl: string | null;
+  /** @nullable */
+  bio: string | null;
   createdAt: string;
   updatedAt: string;
   version: number;

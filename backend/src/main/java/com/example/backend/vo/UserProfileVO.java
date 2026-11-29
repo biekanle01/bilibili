@@ -13,6 +13,7 @@ public record UserProfileVO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String username,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String nickname,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String avatarUrl,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String bio,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime createdAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime updatedAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int version,

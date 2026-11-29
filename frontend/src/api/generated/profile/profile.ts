@@ -223,7 +223,7 @@ export function useGetUserProfile<TData = Awaited<ReturnType<typeof getUserProfi
 
 
 /**
- * @summary 修改当前用户昵称
+ * @summary 修改当前用户资料（昵称与个人简介）
  */
 export const updateUserProfile = (
     updateProfileRequest: UpdateProfileRequest,
@@ -276,7 +276,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateUserProfileMutationError = unknown
     export type UpdateUserProfileMutationVariables = {data: UpdateProfileRequest}
 
-    /** @summary 修改当前用户昵称 */
+    /** @summary 修改当前用户资料（昵称与个人简介） */
 export const useUpdateUserProfile = <TError = unknown,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUserProfile>>, TError,UpdateUserProfileMutationVariables, TContext>, request?: SecondParameter<typeof apiMutator>}
  , queryClient?: QueryClient): UseMutationResult<

@@ -41,12 +41,12 @@ public class ProfileController {
     }
 
     @PatchMapping("/profile")
-    @Operation(operationId = "updateUserProfile", summary = "修改当前用户昵称")
+    @Operation(operationId = "updateUserProfile", summary = "修改当前用户资料（昵称与个人简介）")
     @SecurityRequirement(name = "bearerAuth")
     public ApiResponse<UserProfileVO> updateProfile(
             @Valid @RequestBody UpdateProfileRequest request,
             Authentication authentication) {
-        return ApiResponse.ok(profileService.updateNickname(userId(authentication), request));
+        return ApiResponse.ok(profileService.updateProfile(userId(authentication), request));
     }
 
     @GetMapping("/nickname-availability")

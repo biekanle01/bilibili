@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import AvatarCard from '@/components/profile/AvatarCard'
+import BioField from '@/components/profile/BioField'
 import NicknameField from '@/components/profile/NicknameField'
 import { useAuth } from '@/contexts/AuthContext'
 import { ApiError } from '@/lib/axios'
@@ -77,13 +78,14 @@ export default function ProfilePage() {
   const editableFields = new Set(data.editableFields)
   const canEditAvatar = editableFields.has('avatarUrl')
   const canEditNickname = editableFields.has('nickname')
+  const canEditBio = editableFields.has('bio')
 
   return (
     <div className="mx-auto w-full max-w-[1100px] space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">个人资料</h1>
-          <p className="mt-1 text-sm text-muted-foreground">查看并管理你的头像与昵称。</p>
+          <p className="mt-1 text-sm text-muted-foreground">查看并管理你的头像、昵称与个人简介。</p>
         </div>
         <Button asChild variant="outline" size="sm">
           <Link to="/submissions">我的投稿</Link>
@@ -129,6 +131,16 @@ export default function ProfilePage() {
                 <div className="space-y-1">
                   <p className="text-sm font-medium">昵称</p>
                   <p className="text-sm text-muted-foreground">{data.nickname}</p>
+                </div>
+              )}
+              {canEditBio ? (
+                <BioField profile={data} />
+              ) : (
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">个人简介</p>
+                  <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                    {data.bio?.trim() || '还没有填写个人简介'}
+                  </p>
                 </div>
               )}
               {!canEditAvatar ? (

@@ -13,7 +13,7 @@ public interface ProfileService {
 
     UserProfileVO getProfile(long userId);
 
-    UserProfileVO updateNickname(long userId, UpdateProfileRequest request);
+    UserProfileVO updateProfile(long userId, UpdateProfileRequest request);
 
     NicknameAvailabilityVO checkNicknameAvailability(long userId, String nickname);
 

@@ -11,4 +11,10 @@ export interface UpdateProfileRequest {
   nickname: string;
   /** @minimum 0 */
   version: number;
+  /**
+     * 个人简介，null 表示不修改，空字符串表示清空
+     * @maxLength 200
+     * @nullable
+     */
+  bio?: string | null;
 }
