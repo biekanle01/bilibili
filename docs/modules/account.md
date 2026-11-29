@@ -181,7 +181,7 @@ sequenceDiagram
 
 | 配置 | 环境变量 | 说明 |
 |---|---|---|
-| `app.jwt.secret` | `JWT_SECRET` | 必填，≥32 字节；无默认回退，生产必须显式注入 |
+| `app.jwt.secret` | `JWT_SECRET` | 提供仅用于本地开发的默认值（≥32 字节）；**生产必须显式注入 `JWT_SECRET` 覆盖**，不得依赖默认值 |
 | `app.jwt.expire-seconds` | `JWT_EXPIRE_SECONDS` | Access Token 有效期，默认 900 |
 | `app.jwt.refresh-expire-seconds` | `JWT_REFRESH_EXPIRE_SECONDS` | Refresh Token 有效期，默认 1209600（14 天） |
 | `app.auth.cookie.secure` | `AUTH_COOKIE_SECURE` | 生产 HTTPS 必须为 true |

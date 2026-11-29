@@ -38,8 +38,8 @@ springdoc:
 
 app:
   jwt:
-    # 生产环境必须通过 JWT_SECRET 显式注入，无默认回退密钥
-    secret: ${JWT_SECRET:}
+    # 本地开发默认值；生产环境必须通过 JWT_SECRET 显式覆盖，不得依赖该默认值
+    secret: ${JWT_SECRET:f31-local-dev-secret-0123456789abcdef}
     expire-seconds: ${JWT_EXPIRE_SECONDS:900}
     refresh-expire-seconds: ${JWT_REFRESH_EXPIRE_SECONDS:1209600}
     issuer: ${JWT_ISSUER:bilibili-backend}
