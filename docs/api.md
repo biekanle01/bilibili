@@ -229,9 +229,9 @@ Controller：`controller/AdminDanmakuReportController.java`
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| GET | `/api/admin/danmaku-reports` | ROLE_ADMIN | 举报分页；`page,size,status?,reason?,keyword?` |
-| GET | `/api/admin/danmaku-reports/{id}` | ROLE_ADMIN | 举报详情 |
-| PUT | `/api/admin/danmaku-reports/{id}/review` | ROLE_ADMIN | 审核；body `{result,note?}`，`result` 取值 `APPROVED` 或 `REJECTED` |
+| GET | `/api/admin/danmaku-reports` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 举报分页；`page,size,status?,reason?,keyword?` |
+| GET | `/api/admin/danmaku-reports/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 举报详情 |
+| PUT | `/api/admin/danmaku-reports/{id}/review` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 审核；body `{result,note?}`，`result` 取值 `APPROVED` 或 `REJECTED` |
 
 审核采用带 `status='PENDING'` 条件的原子更新；`APPROVED` 在同一事务内逻辑删除弹幕，`REJECTED` 保留。
 
@@ -252,15 +252,28 @@ Controller：`controller/AdminUserController.java`
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| GET | `/api/admin/users` | ROLE_ADMIN | 用户分页；`page,size,uid?,nickname?,status?,sort?`；`status` 为 `ACTIVE`/`BANNED`，`sort` 为 `LATEST`/`OLDEST` |
-| GET | `/api/admin/users/{id}` | ROLE_ADMIN | 用户详情，含投稿/评论/粉丝/关注统计、最近 10 条投稿与最近封禁信息 |
-| POST | `/api/admin/users/{id}/ban` | ROLE_ADMIN | 封禁；body `{reason}` 必填且 ≤ 500 字符 |
-| POST | `/api/admin/users/{id}/unban` | ROLE_ADMIN | 解封；body `{reason?}` 可选 |
-| GET | `/api/admin/users/{id}/operations` | ROLE_ADMIN | 该用户操作记录分页；`page,size` |
+| GET | `/api/admin/users` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 用户分页；`page,size,uid?,nickname?,status?,sort?`；`status` 为 `ACTIVE`/`BANNED`，`sort` 为 `LATEST`/`OLDEST` |
+| GET | `/api/admin/users/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 用户详情，含投稿/评论/粉丝/关注统计、最近 10 条投稿与最近封禁信息 |
+| POST | `/api/admin/users/{id}/ban` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 封禁；body `{reason}` 必填且 ≤ 500 字符 |
+| POST | `/api/admin/users/{id}/unban` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 解封；body `{reason?}` 可选 |
+| GET | `/api/admin/users/{id}/operations` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 该用户操作记录分页；`page,size` |
 
 操作管理员 ID 取自 JWT 认证上下文，请求体不接受管理员字段。管理员账号不可被封禁（403）；重复封禁/解封返回 409；目标用户不存在返回 404。当前仅支持永久封禁。
 
-### 3.15 文档与健康检查
+### 3.15 管理员评论管理
+
+Controller：`controller/AdminCommentController.java`
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/comments` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 评论分页；`page,size,commentId?,userId?,videoId?,keyword?,status?,sort?`，`size` ≤50，`status` 取 `ACTIVE`/`DELETED`，`sort` 取 `asc`/`desc` |
+| GET | `/api/admin/comments/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 评论详情与上下文（父评论、最多 50 条直接回复） |
+| DELETE | `/api/admin/comments/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 删除评论；body `{ "reason": "必填，≤500 字" }` |
+| GET | `/api/admin/comments/{id}/operations` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 评论操作记录 |
+
+删除复用 `video_comment.is_deleted` 逻辑删除与条件更新防并发，操作管理员取自 JWT；弹幕管理继续复用 §3.12 的 `/api/admin/danmaku-reports/**`。
+
+### 3.16 文档与健康检查
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|

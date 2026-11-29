@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.AdminCommentMapper">
+
+    <!-- 管理员评论视图：联表作者与视频；视频/用户逻辑删除时仍保留历史快照字段 -->
+    <sql id="Comment_View_Columns">
+        c.id,
+        c.video_id,
+        v.title AS video_title,
+        c.user_id,
+        u.username,
+        u.nickname,
+        u.avatar_url,
+        c.parent_comment_id AS parent_id,
+        c.content,
+        c.is_deleted,
+        c.created_at
+    </sql>
+
+    <sql id="Comment_View_From">
+        FROM video_comment c
+        LEFT JOIN video v ON v.id = c.video_id
+        LEFT JOIN app_user u ON u.id = c.user_id
+    </sql>
+
+    <sql id="Comment_Filters">
+        <where>
+            <if test="commentId != null">
+                AND c.id = #{commentId}
+            </if>
+            <if test="userId != null">
+                AND c.user_id = #{userId}
+            </if>
+            <if test="videoId != null">
+                AND c.video_id = #{videoId}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND c.content LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
+            </if>
+            <if test="status == 'ACTIVE'">
+                AND c.is_deleted = 0
+            </if>
+            <if test="status == 'DELETED'">
+                AND c.is_deleted = 1
+            </if>
+        </where>
+    </sql>
+
+    <select id="countComments" resultType="long">
+        SELECT COUNT(*)
+        <include refid="Comment_View_From"/>
+        <include refid="Comment_Filters"/>
+    </select>
+
+    <select id="selectCommentPage" resultType="com.example.backend.dto.AdminCommentRow">
+        SELECT
+        <include refid="Comment_View_Columns"/>
+        <include refid="Comment_View_From"/>
+        <include refid="Comment_Filters"/>
+        <choose>
+            <when test="sortAsc">
+                ORDER BY c.created_at ASC, c.id ASC
+            </when>
+            <otherwise>
+                ORDER BY c.created_at DESC, c.id DESC
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="selectCommentDetail" resultType="com.example.backend.dto.AdminCommentRow">
+        SELECT
+        <include refid="Comment_View_Columns"/>
+        <include refid="Comment_View_From"/>
+        WHERE c.id = #{id}
+    </select>
+
+    <select id="selectReplies" resultType="com.example.backend.dto.AdminCommentRow">
+        SELECT
+        <include refid="Comment_View_Columns"/>
+        <include refid="Comment_View_From"/>
+        WHERE c.parent_comment_id = #{parentId}
+        ORDER BY c.created_at ASC, c.id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="logicalDelete">
+        UPDATE video_comment
+        SET is_deleted = 1
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+</mapper>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.AdminCommentOperationMapper">
+
+    <select id="selectByCommentId" resultType="com.example.backend.dto.AdminCommentOperationRow">
+        SELECT
+            o.id,
+            o.comment_id,
+            o.video_id,
+            o.content_type,
+            o.action,
+            o.reason,
+            o.operator_user_id,
+            u.nickname AS operator_nickname,
+            o.created_at
+        FROM admin_comment_operation o
+        LEFT JOIN app_user u ON u.id = o.operator_user_id
+        WHERE o.comment_id = #{commentId}
+        ORDER BY o.created_at DESC, o.id DESC
+    </select>
+
+</mapper>

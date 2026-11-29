@@ -25,7 +25,7 @@
 | 弹幕 | 时间窗加载、danmu.js 渲染、发送、设置、本人删除、举报入口与接口 | [modules/danmaku.md](./modules/danmaku.md) |
 | 观看历史 | 服务端历史、匿名本地进度、续播决策、删除与清空 | [modules/history.md](./modules/history.md) |
 | 通知 | 四类站内通知、事务提交后创建、未读数轮询、已读 | [modules/notification.md](./modules/notification.md) |
-| 内容治理与管理后台 | `USER/ADMIN/SUPER_ADMIN` 角色、管理首页统计、管理员只读列表、管理员弹幕举报审核、管理员用户管理与封禁、并发控制 | [modules/moderation.md](./modules/moderation.md) |
+| 内容治理与管理后台 | `USER/ADMIN/SUPER_ADMIN` 角色、管理首页统计、管理员只读列表、管理员弹幕举报审核、管理员用户管理与封禁、管理员评论管理与操作记录 | [modules/moderation.md](./modules/moderation.md) |
 
 ## 2. 按任务查阅
 

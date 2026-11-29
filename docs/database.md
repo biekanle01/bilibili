@@ -5,8 +5,8 @@
 - 数据库：MySQL 8.4（`docker-compose.yml`）
 - 数据库名：`bilibili`
 - 迁移目录：`backend/src/main/resources/db/migration/`
-- 当前最新迁移：`V22`
-- 下一次可用版本：`V23`
+- 当前最新迁移：`V23`
+- 下一次可用版本：`V24`
 
 ## 1. 全局约定
 
@@ -43,6 +43,7 @@
 | `user_mute` | 用户内容屏蔽关系 | `V20` |
 | `video_quality` | 视频多清晰度版本 | `V21` |
 | `user_admin_operation` | 管理员封禁/解封操作记录 | `V22` |
+| `admin_comment_operation` | 管理员评论操作记录 | `V23` |
 
 另有 Flyway 自管表 `flyway_schema_history`，不属于业务表。
 
@@ -274,6 +275,17 @@ erDiagram
 
 索引：UNIQUE `uk_video_quality_label(video_id, quality_label)`；`idx_video_quality_video(video_id, status, quality_rank DESC)`。
 
+### 4.16 `admin_comment_operation`
+
+`id`、`comment_id`、`video_id`（可空）、`content_type VARCHAR(20)`（当前固定 `COMMENT`）、`action VARCHAR(20)`（当前 `DELETE`）、`reason VARCHAR(500)`、`operator_user_id`、`created_at`。
+
+索引：
+
+- `idx_admin_comment_operation_comment(comment_id, created_at DESC, id DESC)`
+- `idx_admin_comment_operation_operator(operator_user_id, created_at DESC)`
+
+仅追加，不随评论逻辑删除而清理；弹幕审核记录继续复用 `video_danmaku_report` 的 `reviewer_user_id`/`reviewed_at`/`review_note`，不重复建表。
+
 ## 5. Flyway 迁移历史
 
 | 版本 | 文件 | 内容 |
@@ -300,10 +312,11 @@ erDiagram
 | `V20` | `create_user_block_and_mute` | `user_block`、`user_mute` |
 | `V21` | `create_video_quality` | `video_quality` 表、`(video_id, quality_label)` 唯一键、清晰度查询索引 |
 | `V22` | `add_user_ban_and_admin_operation` | `app_user.status`、封禁信息、状态索引、`user_admin_operation` |
+| `V23` | `create_admin_comment_operation` | `admin_comment_operation` 表与评论/操作人索引 |
 
 约束：
 
-- 已应用迁移不可修改；结构变更只能追加 `V23+`。
+- 已应用迁移不可修改；结构变更只能追加 `V24+`。
 - 含数据回填的迁移（`V6`/`V9`/`V11`/`V14`/`V18`）重放依赖当时数据状态。
 - 不要为了文档整理新增迁移。
 
