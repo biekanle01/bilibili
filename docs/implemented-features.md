@@ -328,13 +328,7 @@ npm run api:generate
 
 ### 12.3 个人简介（F-20）
 
-- 资料页新增个人简介区块：展示态显示当前简介或“还没有填写个人简介”，编辑态使用多行文本框。
-- 编辑态提供显式“保存”“取消”：保存中禁用按钮并显示“保存中…”，取消恢复为已保存内容。
-- 简介按 Unicode 码点限制 200 个字符，前后端规则一致；前端输入按码点截断，后端 `ProfileValidation.requireValidBio` 再次校验。
-- 空简介合法：展示占位文案；提交空字符串表示清空简介，`bio` 缺省（null）表示不修改。
-- 保存失败保留用户输入与编辑态并提示错误；版本冲突（409 / `40903`）会刷新资料，用户可重新保存。
-- 用户身份只取自认证上下文，接口不接受客户端传入的用户 ID；复用 `PATCH /api/users/me/profile`，未新增接口。
-- 简介编辑不影响现有昵称自动保存与头像上传逻辑。
+个人简介的展示与编辑由 F-20 补齐，复用本节 `PATCH /api/users/me/profile`，完整说明见 §26。
 
 ## 13. 视频点赞（F-07）
 
@@ -893,10 +887,42 @@ npm run api:generate
 
 - 前端新增 `danmaku-report.test.ts`（13 用例）：原因必选、补充说明 trim/长度边界、自己的弹幕不可举报、匿名可举报、重复举报/401/403/404/429 错误映射、未知错误兜底。
 - 扩展 `auth-state.test.ts`：弹幕举报 401 触发登录态清理，其他弹幕接口不误触发。
-- 本次 `npm run test` 27 个文件、216 用例通过；`npm run build` 通过；`npm run lint` 0 error（12 条既有 warning）。
+- 合并 F-20 后 `npm run test` 28 个文件、223 用例通过；`npm run build` 通过；`npm run lint` 0 error（12 条既有 warning）。
 - 未执行浏览器 UI 自动化，以下由手动验收：举报按钮在桌面/移动端的可见性、Dialog 原因选择与补充说明、成功提示、重复举报提示、未登录回跳、提交期间防重复点击。
 
-## 26. 已知限制与后续可扩展
+## 26. 个人资料完善（F-20）
+
+### 26.1 接口
+
+复用 F-06 的资料更新接口，未新增接口：
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/users/me/profile` | Bearer JWT | 返回 `bio`；`editableFields` 增加 `bio` |
+| PATCH | `/api/users/me/profile` | Bearer JWT | body `{nickname, version, bio?}`；`bio` 缺省表示不修改，空字符串表示清空 |
+
+- 用户身份只取自认证上下文（`Authentication`），不接受客户端传入用户 ID。
+- 未通过鉴权返回 401 / `40101`；版本冲突返回 409 / `40903`。
+
+### 26.2 前后端规则
+
+- 资料页新增个人简介区块：展示态显示当前简介或“还没有填写个人简介”，编辑态使用多行文本框。
+- 编辑态提供显式“保存”“取消”：保存中禁用按钮并显示“保存中…”，取消恢复为已保存内容。
+- 简介按 Unicode 码点限制 200 个字符，前后端规则一致；前端输入按码点截断，后端 `ProfileValidation.requireValidBio` 再次校验。
+- 空简介合法：展示占位文案；提交空字符串表示清空简介，`bio` 缺省（null）表示不修改。
+- 保存失败保留用户输入与编辑态并提示错误；版本冲突（409 / `40903`）会刷新资料，用户可重新保存。
+- 简介编辑复用昵称/头像的 `app_user.version` 乐观锁，不影响现有昵称自动保存与头像上传逻辑。
+- 未新增数据库迁移，`app_user.bio` 沿用 V14 的 `VARCHAR(200)`。
+- 前端：`frontend/src/components/profile/BioField.tsx`、`frontend/src/lib/profile-bio.ts`；后端：`ProfileController`、`ProfileServiceImpl`、`ProfileValidation`、`UserMapper.updateProfile`。
+
+### 26.3 测试证据
+
+- 后端：`ProfileServiceImplTest` 覆盖简介正常更新、清空、200 码点边界、超长拒绝、昵称修改时保留简介、无变更短路、乐观锁冲突；`ProfileValidationTest` 覆盖简介 trim/空值/码点长度；`ProfileControllerTest` 覆盖 bio 参数透传。全量 `mvn test` 367 用例通过。
+- 前端：`profile-bio.test.ts` 覆盖简介校验、变更判断与错误文案映射。
+- 合并 F-19/F-20 后 `npm run test` 28 个文件、223 用例通过；`npm run build` 通过；`npm run lint` 0 error、12 warning。
+- 未执行浏览器 UI 自动化，以下由手动验收：`/profile` 简介展示与占位、进入编辑、保存成功、取消恢复、空简介清空、200/201 字符边界、保存失败保留输入、并发编辑版本冲突提示。
+
+## 27. 已知限制与后续可扩展
 
 
 已明确不做：
@@ -905,7 +931,7 @@ npm run api:generate
 - 邮箱/手机号注册、验证码、找回密码、修改密码。
 - 第三方登录、OAuth2、完整 RBAC 权限体系（当前仅 `USER`/`ADMIN` 最小角色）、完整运营后台。
 - 头像历史、多套头像、头像 CDN、头像内容审核。
-- 资料页扩展字段编辑（简介已有字段但无编辑入口、性别、生日等）。
+- 资料页扩展字段编辑（性别、生日等；个人简介编辑已由 F-20 补齐）。
 - 登录失败次数限制与风控。
 - 评论楼中楼（多级嵌套与楼栋分页）、@ 提及、评论点赞、图片/富文本、评论敏感词与审核。
 - 视频切片、HLS/DASH、多清晰度、推荐算法。
