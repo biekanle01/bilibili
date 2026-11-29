@@ -4,6 +4,8 @@ import SuperAdminRouteGuard from '@/components/admin/SuperAdminRouteGuard'
 import AdminLayout from '@/layouts/AdminLayout'
 import RootLayout from '@/layouts/RootLayout'
 import AdminAdministratorsPage from '@/pages/admin/AdminAdministratorsPage'
+import AdminCommentDetailPage from '@/pages/admin/AdminCommentDetailPage'
+import AdminCommentsPage from '@/pages/admin/AdminCommentsPage'
 import AdminDashboardPage from '@/pages/admin/AdminDashboardPage'
 import AdminDanmakuReportDetailPage from '@/pages/admin/AdminDanmakuReportDetailPage'
 import AdminDanmakuReportsPage from '@/pages/admin/AdminDanmakuReportsPage'
@@ -70,16 +72,8 @@ export const router = createBrowserRouter([
                   />
                 ),
               },
-              {
-                path: 'interactions',
-                element: (
-                  <AdminPlaceholderPage
-                    title="评论与弹幕管理"
-                    description="内容检索与违规内容处理"
-                    features={['评论与弹幕内容检索', '违规内容处理', '视频维度定位', '管理员操作记录']}
-                  />
-                ),
-              },
+              { path: 'comments', element: <AdminCommentsPage /> },
+              { path: 'comments/:id', element: <AdminCommentDetailPage /> },
               { path: 'danmaku-reports', element: <AdminDanmakuReportsPage /> },
               { path: 'danmaku-reports/:id', element: <AdminDanmakuReportDetailPage /> },
               {

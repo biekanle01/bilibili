@@ -245,7 +245,20 @@ Controller：`controller/AdminDashboardController.java`、`controller/AdminAdmin
 
 统计使用一条聚合 SQL 返回六项指标，最近用户与最近视频各一条查询；不返回密码哈希、JWT 等敏感字段。
 
-### 3.14 文档与健康检查
+### 3.14 管理员评论管理
+
+Controller：`controller/AdminCommentController.java`
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/comments` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 评论分页；`page,size,commentId?,userId?,videoId?,keyword?,status?,sort?`，`size` ≤50，`status` 取 `ACTIVE`/`DELETED`，`sort` 取 `asc`/`desc` |
+| GET | `/api/admin/comments/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 评论详情与上下文（父评论、最多 50 条直接回复） |
+| DELETE | `/api/admin/comments/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 删除评论；body `{ "reason": "必填，≤500 字" }` |
+| GET | `/api/admin/comments/{id}/operations` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 评论操作记录 |
+
+删除复用 `video_comment.is_deleted` 逻辑删除与条件更新防并发，操作管理员取自 JWT；弹幕管理继续复用 §3.12 的 `/api/admin/danmaku-reports/**`。
+
+### 3.15 文档与健康检查
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|

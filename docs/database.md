@@ -38,6 +38,7 @@
 | `video_watch_history` | 观看历史与进度 | `V13` |
 | `user_follow` | 用户关注关系 | `V14` |
 | `user_notification` | 站内通知 | `V16` |
+| `admin_comment_operation` | 管理员评论操作记录 | `V22` |
 
 另有 Flyway 自管表 `flyway_schema_history`，不属于业务表。
 
@@ -229,6 +230,17 @@ erDiagram
 - 每个用户一个默认收藏夹，名称固定「默认收藏夹」；默认夹不可删除、不可重命名。
 - `video_favorite.folder_id` 指向本表，删除普通收藏夹时其收藏迁移到默认收藏夹。
 
+### 4.14 `admin_comment_operation`
+
+`id`、`comment_id`、`video_id`（可空）、`content_type VARCHAR(20)`（当前固定 `COMMENT`）、`action VARCHAR(20)`（当前 `DELETE`）、`reason VARCHAR(500)`、`operator_user_id`、`created_at`。
+
+索引：
+
+- `idx_admin_comment_operation_comment(comment_id, created_at DESC, id DESC)`
+- `idx_admin_comment_operation_operator(operator_user_id, created_at DESC)`
+
+仅追加，不随评论逻辑删除而清理；弹幕审核记录继续复用 `video_danmaku_report` 的 `reviewer_user_id`/`reviewed_at`/`review_note`，不重复建表。
+
 ## 5. Flyway 迁移历史
 
 | 版本 | 文件 | 内容 |
@@ -251,10 +263,11 @@ erDiagram
 | `V16` | `create_user_notification_and_comment_reply` | `user_notification`、`video_comment.parent_comment_id` |
 | `V17` | `add_danmaku_report_moderation` | `app_user.role`、举报审核字段、`APPROVED` 注释、原因索引 |
 | `V18` | `create_user_favorite_folder` | `user_favorite_folder`、历史用户默认夹、`video_favorite.folder_id` 回填 |
+| `V22` | `create_admin_comment_operation` | `admin_comment_operation` 表与评论/操作人索引 |
 
 约束：
 
-- 已应用迁移不可修改；结构变更只能追加 `V19+`。
+- 已应用迁移不可修改；结构变更只能追加 `V23+`。
 - 含数据回填的迁移（`V6`/`V9`/`V11`/`V14`/`V18`）重放依赖当时数据状态。
 - 不要为了文档整理新增迁移。
 

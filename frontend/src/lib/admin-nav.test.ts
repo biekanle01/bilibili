@@ -13,8 +13,10 @@ describe('admin-nav', () => {
 
   it('按路径解析页面标题', () => {
     expect(resolveAdminPage('/admin').label).toBe('管理首页')
-    expect(resolveAdminPage('/admin/danmaku-reports').label).toBe('举报管理')
-    expect(resolveAdminPage('/admin/danmaku-reports/5').label).toBe('举报管理')
+    expect(resolveAdminPage('/admin/comments').label).toBe('评论管理')
+    expect(resolveAdminPage('/admin/comments/5').label).toBe('评论管理')
+    expect(resolveAdminPage('/admin/danmaku-reports').label).toBe('弹幕管理')
+    expect(resolveAdminPage('/admin/danmaku-reports/5').label).toBe('弹幕管理')
     expect(resolveAdminPage('/admin/administrators').label).toBe('管理员管理')
     expect(resolveAdminPage('/admin/unknown').label).toBe('管理首页')
   })
@@ -25,8 +27,8 @@ describe('admin-nav', () => {
       '管理首页',
       '用户管理',
       '视频管理',
-      '评论与弹幕管理',
-      '举报管理',
+      '评论管理',
+      '弹幕管理',
       '管理员管理',
     ])
   })
