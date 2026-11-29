@@ -50,7 +50,7 @@ class NotificationSseServiceTest {
     private NotificationSseService serviceWithLimit(int limit) {
         NotificationSseProperties properties = new NotificationSseProperties();
         properties.setMaxConnectionsPerUser(limit);
-        return new NotificationSseService(properties, new com.fasterxml.jackson.databind.ObjectMapper());
+        return new NotificationSseService(properties);
     }
 
     private NotificationVO notification() {

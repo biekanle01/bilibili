@@ -5,8 +5,6 @@ import com.example.backend.common.ErrorCode;
 import com.example.backend.config.NotificationSseProperties;
 import com.example.backend.vo.NotificationVO;
 import com.example.backend.vo.UnreadCountVO;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,16 +37,14 @@ public class NotificationSseService {
 
     private final Map<Long, Set<SseEmitter>> connections = new ConcurrentHashMap<>();
     private final NotificationSseProperties properties;
-    private final ObjectMapper objectMapper;
     private final ExecutorService sender = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "notification-sse-sender");
         thread.setDaemon(true);
         return thread;
     });
 
-    public NotificationSseService(NotificationSseProperties properties, ObjectMapper objectMapper) {
+    public NotificationSseService(NotificationSseProperties properties) {
         this.properties = properties;
-        this.objectMapper = objectMapper;
     }
 
     /**
@@ -69,7 +65,7 @@ public class NotificationSseService {
         });
         emitter.onError(exception -> remove(userId, emitter));
 
-        sendToEmitter(emitter, EVENT_CONNECTED, "{\"connected\":true}");
+        sendToEmitter(emitter, EVENT_CONNECTED, Map.of("connected", true));
         return emitter;
     }
 
@@ -98,7 +94,7 @@ public class NotificationSseService {
         if (connections.isEmpty()) {
             return;
         }
-        String payload = "{\"timestamp\":" + System.currentTimeMillis() + "}";
+        Map<String, Long> payload = Map.of("timestamp", System.currentTimeMillis());
         connections.forEach((userId, userConnections) -> {
             for (SseEmitter emitter : userConnections) {
                 if (!sendToEmitter(emitter, EVENT_HEARTBEAT, payload)) {
@@ -120,35 +116,29 @@ public class NotificationSseService {
         if (userConnections == null || userConnections.isEmpty()) {
             return;
         }
-        String json;
         try {
-            json = objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException exception) {
-            log.error("序列化通知 SSE 事件失败 userId={}, event={}", userId, eventName, exception);
-            return;
-        }
-        try {
-            sender.execute(() -> broadcast(userId, eventName, json));
+            sender.execute(() -> broadcast(userId, eventName, payload));
         } catch (RejectedExecutionException exception) {
             log.warn("通知 SSE 推送线程已关闭，跳过本次推送 userId={}, event={}", userId, eventName);
         }
     }
 
-    private void broadcast(long userId, String eventName, String json) {
+    private void broadcast(long userId, String eventName, Object payload) {
         Set<SseEmitter> userConnections = connections.get(userId);
         if (userConnections == null || userConnections.isEmpty()) {
             return;
         }
         for (SseEmitter emitter : userConnections) {
-            if (!sendToEmitter(emitter, eventName, json)) {
+            if (!sendToEmitter(emitter, eventName, payload)) {
                 remove(userId, emitter);
             }
         }
     }
 
-    private boolean sendToEmitter(SseEmitter emitter, String eventName, String json) {
+    private boolean sendToEmitter(SseEmitter emitter, String eventName, Object payload) {
         try {
-            emitter.send(SseEmitter.event().name(eventName).data(json, MediaType.TEXT_PLAIN));
+            // 交给 Spring MVC 已配置的 JSON 转换器序列化，避免自行维护 ObjectMapper。
+            emitter.send(SseEmitter.event().name(eventName).data(payload, MediaType.APPLICATION_JSON));
             return true;
         } catch (IOException | IllegalStateException exception) {
             log.debug("通知 SSE 连接已失效，准备移除 event={}", eventName);
