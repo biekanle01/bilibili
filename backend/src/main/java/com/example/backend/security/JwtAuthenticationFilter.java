@@ -1,5 +1,6 @@
 package com.example.backend.security;
 
+import com.example.backend.common.UserRole;
 import com.example.backend.entity.User;
 import com.example.backend.mapper.UserMapper;
 import io.jsonwebtoken.JwtException;
@@ -15,6 +16,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -55,8 +57,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.clearContext();
                 return;
             }
+            List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+            authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
+            // 角色每次请求都从数据库读取，管理员被降级后旧 Token 立即失效
+            if (UserRole.ADMIN.name().equals(user.getRole())) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
+            }
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                    Long.toString(userId), null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+                    Long.toString(userId), null, authorities);
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
         } catch (JwtException | IllegalArgumentException exception) {

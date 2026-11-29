@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import SearchBar from '@/components/layout/SearchBar'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/AuthContext'
+import { isAdminUser } from '@/lib/admin-report-state'
 
 export default function RootLayout() {
   const location = useLocation()
@@ -94,6 +95,14 @@ export default function RootLayout() {
                   >
                     观看历史
                   </Link>
+                  {isAdminUser(user) ? (
+                    <Link
+                      to="/admin/danmaku-reports"
+                      className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                    >
+                      举报审核
+                    </Link>
+                  ) : null}
                   <button
                     type="button"
                     className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted"

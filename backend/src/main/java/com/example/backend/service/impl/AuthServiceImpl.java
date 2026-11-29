@@ -5,6 +5,7 @@ import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
 import com.example.backend.common.ProfileValidation;
 import com.example.backend.common.SensitiveWordChecker;
+import com.example.backend.common.UserRole;
 import com.example.backend.dto.LoginRequest;
 import com.example.backend.dto.RegisterRequest;
 import com.example.backend.entity.User;
@@ -73,6 +74,7 @@ public class AuthServiceImpl implements AuthService {
         }
         user.setNickname(nickname);
         user.setNicknameNormalized(nicknameNormalized);
+        user.setRole(UserRole.USER.name());
         user.setIsDeleted(0);
         user.setVersion(0);
         try {
@@ -155,6 +157,7 @@ public class AuthServiceImpl implements AuthService {
                 user.getUsername(),
                 user.getNickname(),
                 user.getAvatarUrl(),
+                user.getRole() == null ? UserRole.USER.name() : user.getRole(),
                 user.getCreatedAt());
     }
 }

@@ -79,6 +79,8 @@ class AuthServiceImplTest {
         assertThat(jwtService.parseUserId(result.token())).isEqualTo(7L);
         assertThat(result.expiresIn()).isEqualTo(86400);
         assertThat(result.user().id()).isEqualTo("7");
+        assertThat(saved.getRole()).isEqualTo("USER");
+        assertThat(result.user().role()).isEqualTo("USER");
     }
 
     @Test

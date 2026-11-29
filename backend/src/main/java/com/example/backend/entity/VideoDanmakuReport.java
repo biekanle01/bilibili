@@ -53,9 +53,24 @@ public class VideoDanmakuReport implements Serializable {
     private String description;
 
     /**
-     * 状态：PENDING/ACCEPTED/REJECTED
+     * 状态：PENDING/APPROVED/REJECTED
      */
     private String status;
+
+    /**
+     * 审核管理员 ID，未审核时为空
+     */
+    private Long reviewerUserId;
+
+    /**
+     * 审核时间，未审核时为空
+     */
+    private LocalDateTime reviewedAt;
+
+    /**
+     * 审核备注
+     */
+    private String reviewNote;
 
     /**
      * 创建时间

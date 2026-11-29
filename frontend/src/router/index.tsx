@@ -1,5 +1,8 @@
 import { createBrowserRouter } from 'react-router-dom'
+import AdminRouteGuard from '@/components/admin/AdminRouteGuard'
 import RootLayout from '@/layouts/RootLayout'
+import AdminDanmakuReportDetailPage from '@/pages/admin/AdminDanmakuReportDetailPage'
+import AdminDanmakuReportsPage from '@/pages/admin/AdminDanmakuReportsPage'
 import FavoritesPage from '@/pages/FavoritesPage'
 import HistoryPage from '@/pages/HistoryPage'
 import HomePage from '@/pages/HomePage'
@@ -28,6 +31,14 @@ export const router = createBrowserRouter([
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'history', element: <HistoryPage /> },
       { path: 'upload', element: <UploadPage /> },
+      {
+        path: 'admin',
+        element: <AdminRouteGuard />,
+        children: [
+          { path: 'danmaku-reports', element: <AdminDanmakuReportsPage /> },
+          { path: 'danmaku-reports/:id', element: <AdminDanmakuReportDetailPage /> },
+        ],
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

@@ -12,6 +12,7 @@ const user: UserVO = {
   username: 'Alice_01',
   nickname: '爱丽丝',
   avatarUrl: null,
+  role: 'USER',
   createdAt: '2026-11-28T22:00:00',
 }
 

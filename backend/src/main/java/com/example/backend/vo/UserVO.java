@@ -12,5 +12,6 @@ public record UserVO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String username,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String nickname,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String avatarUrl,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "角色：USER/ADMIN") String role,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime createdAt) {
 }
