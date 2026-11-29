@@ -1,6 +1,7 @@
 package com.example.backend.vo;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 视频详情。
@@ -16,5 +17,6 @@ public record VideoDetailVO(
         Long playCount,
         String upName,
         String description,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        List<VideoQualityVO> qualities) {
 }

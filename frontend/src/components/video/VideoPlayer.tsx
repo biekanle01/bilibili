@@ -49,6 +49,12 @@ import {
   type PlayerResumeInfo,
 } from '@/lib/watch-history-resume'
 import type { WatchHistorySyncReason } from '@/lib/watch-history-sync'
+import {
+  readQualityPreference,
+  resolveInitialQualityLabel,
+  saveQualityPreference,
+  type VideoQuality,
+} from '@/lib/video-quality'
 import { cn } from '@/lib/utils'
 
 interface VideoPlayerProps {
@@ -57,6 +63,8 @@ interface VideoPlayerProps {
   posterUrl?: string | null
   durationSec?: number | null
   title?: string | null
+  /** 可用清晰度列表，已按后端结果排序；为空时使用 videoUrl 单文件播放 */
+  qualities?: VideoQuality[]
   /** 预留 F-11 视频处理状态字段，缺失时按 videoUrl 推导 */
   processingStatus?: string | null
   /** 首次点击播放时触发，用于播放量统计（调用方需自行保证只上报一次） */
@@ -99,6 +107,7 @@ export default function VideoPlayer({
   posterUrl,
   durationSec,
   title,
+  qualities = [],
   processingStatus,
   onFirstPlay,
   onVideoReady,
@@ -116,6 +125,11 @@ export default function VideoPlayer({
   const resumeAfterRetryRef = useRef<number | null>(null)
   const resumeAppliedKeyRef = useRef<string | null>(null)
   const hideTimerRef = useRef<number | null>(null)
+  const pendingQualityResumeRef = useRef<{
+    time: number
+    shouldPlay: boolean
+    rate: number
+  } | null>(null)
 
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
@@ -130,6 +144,9 @@ export default function VideoPlayer({
   const [sourceError, setSourceError] = useState(false)
   const [controlsVisible, setControlsVisible] = useState(true)
   const [showShortcutHints, setShowShortcutHints] = useState(false)
+  const [qualityLabel, setQualityLabel] = useState<string | null>(() =>
+    resolveInitialQualityLabel(qualities, readQualityPreference()),
+  )
 
   // 切换视频时彻底重置播放器状态，避免复用上一个视频的进度与速度。
   useEffect(() => {
@@ -147,8 +164,19 @@ export default function VideoPlayer({
     setShowShortcutHints(false)
     resumeAfterRetryRef.current = null
     resumeAppliedKeyRef.current = null
+    pendingQualityResumeRef.current = null
     latestProgressRef.current = { position: 0, duration: 0 }
   }, [videoId, videoUrl, durationSec])
+
+  // 清晰度列表到达或变化时按渲染结果校验；不可用时回退到该视频最高可用清晰度。
+  const resolvedQualityLabel =
+    qualityLabel && qualities.some((quality) => quality.label === qualityLabel)
+      ? qualityLabel
+      : resolveInitialQualityLabel(qualities)
+  const activeQuality =
+    qualities.find((quality) => quality.label === resolvedQualityLabel) ?? qualities[0] ?? null
+  const activeSource = activeQuality?.url ?? videoUrl ?? null
+  const hasQualityOptions = qualities.length > 1
 
   // 向外部暴露真实 video 元素，弹幕层据此同步播放时间。
   useEffect(() => {
@@ -380,6 +408,21 @@ export default function VideoPlayer({
     setDuration(total)
     setMetadataLoaded(true)
     setBuffering(false)
+    const pending = pendingQualityResumeRef.current
+    if (pending) {
+      // 切换清晰度：恢复播放位置、速度与播放/暂停状态，避免跳回开头。
+      pendingQualityResumeRef.current = null
+      setRate(setPlaybackRate(video, pending.rate))
+      const next = seekTo(video, pending.time)
+      setCurrentTime(next)
+      latestProgressRef.current = { position: next, duration: total }
+      if (pending.shouldPlay) {
+        void Promise.resolve(video.play()).catch(() => {
+          setSourceError(true)
+        })
+      }
+      return
+    }
     applyResume(total)
   }
 
@@ -425,10 +468,31 @@ export default function VideoPlayer({
     setSourceError(false)
     setBuffering(true)
     setMetadataLoaded(false)
-    if (videoUrl) {
-      video.src = videoUrl
+    if (activeSource) {
+      video.src = activeSource
     }
     video.load()
+  }
+
+  const handleQualityChange = (label: string) => {
+    const video = videoRef.current
+    if (!video || label === resolvedQualityLabel) {
+      return
+    }
+    const target = qualities.find((quality) => quality.label === label)
+    if (!target) {
+      return
+    }
+    // 记录切换前的播放状态，加载新清晰度后恢复，避免跳回开头或意外暂停。
+    pendingQualityResumeRef.current = {
+      time: video.currentTime,
+      shouldPlay: !video.paused,
+      rate: video.playbackRate,
+    }
+    saveQualityPreference(label)
+    setSourceError(false)
+    setBuffering(true)
+    setQualityLabel(label)
   }
 
   const handleSeek = (value: number) => {
@@ -481,7 +545,7 @@ export default function VideoPlayer({
       {status === 'ready' ? (
         <video
           ref={videoRef}
-          src={videoUrl ?? undefined}
+          src={activeSource ?? undefined}
           poster={posterUrl ?? undefined}
           preload="metadata"
           playsInline
@@ -636,6 +700,26 @@ export default function VideoPlayer({
 
             <div className="ml-auto flex items-center gap-1">
               {controlSlot}
+
+              {hasQualityOptions ? (
+                <Select value={resolvedQualityLabel ?? undefined} onValueChange={handleQualityChange}>
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="清晰度"
+                    className="h-7 w-[4.25rem] border-white/25 bg-black/30 text-xs text-white hover:bg-black/50"
+                  >
+                    <SelectValue placeholder="清晰度" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {qualities.map((quality) => (
+                      <SelectItem key={quality.label} value={quality.label}>
+                        {quality.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+
               <Button
                 type="button"
                 variant="ghost"

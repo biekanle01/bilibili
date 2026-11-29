@@ -8,6 +8,7 @@ import com.example.backend.vo.PlayCountVO;
 import com.example.backend.vo.VideoDetailVO;
 import com.example.backend.vo.VideoListItemVO;
 import com.example.backend.vo.VideoProcessingStatusVO;
+import com.example.backend.vo.VideoQualityVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -23,6 +24,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * 视频浏览与播放接口。
@@ -63,6 +66,13 @@ public class VideoController {
     public ApiResponse<VideoProcessingStatusVO> getProcessingStatus(
             @PathVariable @Positive(message = "id 必须为正整数") long id) {
         return ApiResponse.ok(videoService.getProcessingStatus(id));
+    }
+
+    @GetMapping("/{id}/qualities")
+    @Operation(operationId = "listVideoQualities", summary = "查询视频可用清晰度")
+    public ApiResponse<List<VideoQualityVO>> listVideoQualities(
+            @PathVariable @Positive(message = "id 必须为正整数") long id) {
+        return ApiResponse.ok(videoService.listVideoQualities(id));
     }
 
     private Long currentUserIdOrNull(Authentication authentication) {

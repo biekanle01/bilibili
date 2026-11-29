@@ -44,6 +44,58 @@ public class FfmpegTranscoder {
     }
 
     /**
+     * 生成指定短边分辨率的清晰度版本，保持宽高比并确保尺寸为偶数。
+     *
+     * @param targetShortSide 目标短边像素（横屏为高度、竖屏为宽度）
+     * @param portrait        原视频是否为竖屏
+     */
+    public void transcodeQuality(Path input, Path output, int targetShortSide, boolean portrait) {
+        int scale = Math.max(2, targetShortSide);
+        String filter = portrait
+                ? "scale=" + scale + ":-2"
+                : "scale=-2:" + scale;
+        int bitrateKbps = videoBitrateKbps(scale);
+        String videoBitrate = bitrateKbps + "k";
+        String bufferSize = (bitrateKbps * 2) + "k";
+        List<String> command = List.of(
+                properties.getFfmpegPath(),
+                "-y",
+                "-i", input.toString(),
+                "-map", "0:v:0",
+                "-map", "0:a:0?",
+                "-c:v", "libx264",
+                "-preset", "veryfast",
+                "-profile:v", "main",
+                "-b:v", videoBitrate,
+                "-maxrate", videoBitrate,
+                "-bufsize", bufferSize,
+                "-pix_fmt", "yuv420p",
+                "-vf", filter,
+                "-c:a", "aac",
+                "-b:a", audioBitrateKbps(scale) + "k",
+                "-movflags", "+faststart",
+                output.toString());
+        runner.run(command, Duration.ofSeconds(properties.getTimeoutSeconds()));
+    }
+
+    private int videoBitrateKbps(int shortSide) {
+        if (shortSide <= 360) {
+            return 600;
+        }
+        if (shortSide <= 480) {
+            return 1000;
+        }
+        if (shortSide <= 720) {
+            return 2000;
+        }
+        return 4000;
+    }
+
+    private int audioBitrateKbps(int shortSide) {
+        return shortSide <= 480 ? 96 : 128;
+    }
+
+    /**
      * 在视频前段提取一帧作为封面，短视频也能安全取帧。
      */
     public void generateCover(Path input, Path cover, double durationSeconds) {

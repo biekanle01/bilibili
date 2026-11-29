@@ -9,10 +9,12 @@ import com.example.backend.entity.Video;
 import com.example.backend.mapper.VideoCategoryMapper;
 import com.example.backend.mapper.VideoMapper;
 import com.example.backend.service.VideoService;
+import com.example.backend.service.VideoQualityService;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoDetailVO;
 import com.example.backend.vo.VideoListItemVO;
 import com.example.backend.vo.VideoProcessingStatusVO;
+import com.example.backend.vo.VideoQualityVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +36,7 @@ public class VideoServiceImpl implements VideoService {
 
     private final VideoMapper videoMapper;
     private final VideoCategoryMapper categoryMapper;
+    private final VideoQualityService videoQualityService;
 
     @Override
     public PageResult<VideoListItemVO> pageVideos(VideoPageQuery query, Long viewerId) {
@@ -87,6 +90,16 @@ public class VideoServiceImpl implements VideoService {
         return new VideoProcessingStatusVO(video.getProcessingStatus(), video.getProcessingError());
     }
 
+    @Override
+    public List<VideoQualityVO> listVideoQualities(long id) {
+        Video video = videoMapper.selectById(id);
+        if (video == null
+                || !VideoProcessingStatus.COMPLETED.name().equals(video.getProcessingStatus())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);
+        }
+        return videoQualityService.listAvailable(id);
+    }
+
     /**
      * 转义 LIKE 通配符，使用 '/' 作为转义符，避免用户输入被当作通配符。
      */    private String escapeLike(String value) {
@@ -124,6 +137,7 @@ public class VideoServiceImpl implements VideoService {
                 video.getPlayCount(),
                 video.getUpName(),
                 video.getDescription(),
-                video.getCreatedAt());
+                video.getCreatedAt(),
+                videoQualityService.listAvailable(video.getId()));
     }
 }

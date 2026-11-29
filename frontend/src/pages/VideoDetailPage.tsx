@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/axios'
 import { formatDateTime, formatDuration, formatPlayCount } from '@/lib/format'
 import { createOnceGuard } from '@/lib/play-count'
+import type { VideoQuality } from '@/lib/video-quality'
 
 export default function VideoDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -255,6 +256,7 @@ export default function VideoDetailPage() {
               posterUrl={data.coverUrl}
               durationSec={data.durationSec}
               title={data.title}
+              qualities={(data as { qualities?: VideoQuality[] }).qualities ?? []}
               processingStatus={serverProcessingStatus}
               onFirstPlay={handlePlay}
               onVideoReady={setVideoElement}

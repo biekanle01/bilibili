@@ -5,6 +5,9 @@ import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoDetailVO;
 import com.example.backend.vo.VideoListItemVO;
 import com.example.backend.vo.VideoProcessingStatusVO;
+import com.example.backend.vo.VideoQualityVO;
+
+import java.util.List;
 
 /**
  * 视频业务接口。
@@ -32,4 +35,9 @@ public interface VideoService {
      * 查询视频处理状态，供投稿后轮询。
      */
     VideoProcessingStatusVO getProcessingStatus(long id);
+
+    /**
+     * 查询视频可播放的清晰度列表，仅返回已成功生成的版本。
+     */
+    List<VideoQualityVO> listVideoQualities(long id);
 }

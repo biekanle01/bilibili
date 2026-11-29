@@ -5,6 +5,7 @@ import com.example.backend.config.MinioProperties;
 import com.example.backend.config.ProcessingProperties;
 import com.example.backend.entity.Video;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.VideoQualityService;
 import com.example.backend.storage.StorageService;
 import com.example.backend.storage.StoredObject;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,8 @@ class VideoProcessingServiceImplTest {
     private StorageService storageService;
     private VideoProbe videoProbe;
     private FfmpegTranscoder transcoder;
+    private VideoQualityGenerator qualityGenerator;
+    private VideoQualityService qualityService;
     private ProcessingProperties properties;
     private VideoProcessingServiceImpl service;
 
@@ -47,13 +50,16 @@ class VideoProcessingServiceImplTest {
         storageService = mock(StorageService.class);
         videoProbe = mock(VideoProbe.class);
         transcoder = mock(FfmpegTranscoder.class);
+        qualityGenerator = mock(VideoQualityGenerator.class);
+        qualityService = mock(VideoQualityService.class);
         properties = new ProcessingProperties();
         properties.setWorkDir(tempDir.toString());
         properties.setTimeoutSeconds(60);
         MinioProperties minioProperties = new MinioProperties();
         minioProperties.setBucket("bilibili-media");
         service = new VideoProcessingServiceImpl(
-                videoMapper, storageService, videoProbe, transcoder, properties, minioProperties);
+                videoMapper, storageService, videoProbe, transcoder, qualityGenerator, qualityService,
+                properties, minioProperties);
     }
 
     @Test

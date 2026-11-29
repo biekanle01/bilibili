@@ -13,6 +13,7 @@ import com.example.backend.entity.Video;
 import com.example.backend.entity.VideoCategory;
 import com.example.backend.mapper.VideoCategoryMapper;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.VideoQualityService;
 import com.example.backend.storage.StorageService;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoManagementVO;
@@ -42,6 +43,7 @@ class VideoManagementServiceImplTest {
     private VideoCategoryMapper categoryMapper;
     private SensitiveWordChecker sensitiveWordChecker;
     private StorageService storageService;
+    private VideoQualityService videoQualityService;
     private VideoManagementServiceImpl service;
 
     @BeforeEach
@@ -50,10 +52,12 @@ class VideoManagementServiceImplTest {
         categoryMapper = mock(VideoCategoryMapper.class);
         sensitiveWordChecker = mock(SensitiveWordChecker.class);
         storageService = mock(StorageService.class);
+        videoQualityService = mock(VideoQualityService.class);
         MinioProperties minioProperties = new MinioProperties();
         minioProperties.setBucket("bilibili-media");
         service = new VideoManagementServiceImpl(
-                videoMapper, categoryMapper, sensitiveWordChecker, storageService, minioProperties);
+                videoMapper, categoryMapper, sensitiveWordChecker, storageService, minioProperties,
+                videoQualityService);
     }
 
     @Test
