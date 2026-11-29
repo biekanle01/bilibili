@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
+import NotificationBell from '@/components/layout/NotificationBell'
 import SearchBar from '@/components/layout/SearchBar'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/AuthContext'
@@ -32,6 +33,8 @@ export default function RootLayout() {
                 <Link to={loginPath}>登录 / 注册</Link>
               </Button>
             ) : null}
+
+            <NotificationBell />
 
             {status === 'AUTHENTICATED' && user ? (
               <details className="relative">
@@ -81,6 +84,12 @@ export default function RootLayout() {
                     className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
                   >
                     我的粉丝
+                  </Link>
+                  <Link
+                    to="/notifications"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    站内通知
                   </Link>
                   <Link
                     to="/favorites"

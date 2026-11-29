@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.UserNotificationMapper">
+
+    <resultMap id="NotificationRowMap" type="com.example.backend.dto.NotificationRow">
+        <id column="id" property="id" />
+        <result column="sender_id" property="senderId" />
+        <result column="sender_nickname" property="senderNickname" />
+        <result column="sender_avatar_url" property="senderAvatarUrl" />
+        <result column="type" property="type" />
+        <result column="target_type" property="targetType" />
+        <result column="target_id" property="targetId" />
+        <result column="video_id" property="videoId" />
+        <result column="content" property="content" />
+        <result column="is_read" property="isRead" />
+        <result column="created_at" property="createdAt" />
+    </resultMap>
+
+    <select id="selectPageByRecipient" resultMap="NotificationRowMap">
+        SELECT n.id,
+               n.sender_id,
+               u.nickname      AS sender_nickname,
+               u.avatar_url    AS sender_avatar_url,
+               n.type,
+               n.target_type,
+               n.target_id,
+               n.video_id,
+               n.content,
+               n.is_read,
+               n.created_at
+        FROM user_notification n
+                 LEFT JOIN app_user u ON u.id = n.sender_id AND u.is_deleted = 0
+        WHERE n.recipient_id = #{recipientId}
+          AND n.is_deleted = 0
+        ORDER BY n.created_at DESC, n.id DESC
+    </select>
+
+    <select id="countUnread" resultType="long">
+        SELECT COUNT(*)
+        FROM user_notification
+        WHERE recipient_id = #{recipientId}
+          AND is_read = 0
+          AND is_deleted = 0
+    </select>
+
+    <update id="markRead">
+        UPDATE user_notification
+        SET is_read = 1,
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND recipient_id = #{recipientId}
+          AND is_read = 0
+          AND is_deleted = 0
+    </update>
+
+    <update id="markAllRead">
+        UPDATE user_notification
+        SET is_read = 1,
+            updated_at = NOW()
+        WHERE recipient_id = #{recipientId}
+          AND is_read = 0
+          AND is_deleted = 0
+    </update>
+
+</mapper>

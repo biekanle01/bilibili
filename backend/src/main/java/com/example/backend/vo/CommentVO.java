@@ -10,6 +10,8 @@ public record CommentVO(
         String videoId,
         String userId,
         String nickname,
+        String parentId,
+        String parentNickname,
         String content,
         LocalDateTime createdAt) {
 }

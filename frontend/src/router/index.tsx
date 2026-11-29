@@ -4,6 +4,7 @@ import FavoritesPage from '@/pages/FavoritesPage'
 import HistoryPage from '@/pages/HistoryPage'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
+import NotificationsPage from '@/pages/NotificationsPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import ProfilePage from '@/pages/ProfilePage'
 import SearchPage from '@/pages/SearchPage'
@@ -26,6 +27,7 @@ export const router = createBrowserRouter([
       { path: 'login', element: <LoginPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'favorites', element: <FavoritesPage /> },
+      { path: 'notifications', element: <NotificationsPage /> },
       { path: 'history', element: <HistoryPage /> },
       { path: 'upload', element: <UploadPage /> },
       { path: '*', element: <NotFoundPage /> },

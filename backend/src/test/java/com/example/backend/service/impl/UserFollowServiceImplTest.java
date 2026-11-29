@@ -3,14 +3,19 @@ package com.example.backend.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.NotificationTargetType;
+import com.example.backend.common.NotificationType;
 import com.example.backend.dto.UserSummaryRow;
 import com.example.backend.entity.User;
+import com.example.backend.event.NotificationCreateEvent;
+import com.example.backend.event.NotificationPublisher;
 import com.example.backend.mapper.UserFollowMapper;
 import com.example.backend.mapper.UserMapper;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.UserSummaryVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 
@@ -28,13 +33,15 @@ class UserFollowServiceImplTest {
 
     private UserFollowMapper followMapper;
     private UserMapper userMapper;
+    private NotificationPublisher notificationPublisher;
     private UserFollowServiceImpl followService;
 
     @BeforeEach
     void setUp() {
         followMapper = mock(UserFollowMapper.class);
         userMapper = mock(UserMapper.class);
-        followService = new UserFollowServiceImpl(followMapper, userMapper);
+        notificationPublisher = mock(NotificationPublisher.class);
+        followService = new UserFollowServiceImpl(followMapper, userMapper, notificationPublisher);
     }
 
     @Test
@@ -134,6 +141,34 @@ class UserFollowServiceImplTest {
 
         assertThat(result.list().get(0).id()).isEqualTo("3");
         assertThat(result.list().get(0).followed()).isFalse();
+    }
+
+    @Test
+    void follow_shouldPublishNotificationOnFirstFollow() {
+        when(userMapper.selectById(2L)).thenReturn(user(2L, "目标用户"));
+        when(followMapper.countActive(1L, 2L)).thenReturn(0L);
+
+        followService.follow(1L, 2L);
+
+        ArgumentCaptor<NotificationCreateEvent> captor = ArgumentCaptor.forClass(NotificationCreateEvent.class);
+        verify(notificationPublisher).publishAfterCommit(captor.capture());
+        NotificationCreateEvent event = captor.getValue();
+        assertThat(event.recipientId()).isEqualTo(2L);
+        assertThat(event.senderId()).isEqualTo(1L);
+        assertThat(event.type()).isEqualTo(NotificationType.USER_FOLLOW);
+        assertThat(event.targetType()).isEqualTo(NotificationTargetType.USER);
+        assertThat(event.targetId()).isEqualTo(1L);
+    }
+
+    @Test
+    void follow_shouldNotPublishNotificationOnRepeatedFollow() {
+        when(userMapper.selectById(2L)).thenReturn(user(2L, "目标用户"));
+        when(followMapper.countActive(1L, 2L)).thenReturn(0L, 1L);
+
+        followService.follow(1L, 2L);
+        followService.follow(1L, 2L);
+
+        verify(notificationPublisher, times(1)).publishAfterCommit(any());
     }
 
     private User user(long id, String nickname) {

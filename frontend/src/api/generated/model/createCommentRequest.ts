@@ -9,4 +9,6 @@
 export interface CreateCommentRequest {
   /** @minLength 1 */
   content: string;
+  /** @exclusiveMinimum 0 */
+  parentId?: number;
 }
