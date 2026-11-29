@@ -106,6 +106,18 @@
 - 数据损坏、字段非法或 localStorage 不可用时回退默认值。
 - 设置通过 `DanmakuSettingsContext` 提供给弹幕层、控制栏与发送器。
 
+### 4.6 举报入口（F-19）
+
+- 入口在 `DanmakuControls` 的弹幕列表 Popover 中，每条其他人的弹幕右侧显示一个简洁的旗帜图标；自己的弹幕仍只显示删除按钮。
+- 匿名用户点击举报时跳转登录页，`redirect` 指向当前视频路径；登录后回到原视频。
+- 举报 Dialog 提供六类原因（色情低俗、暴力血腥、人身攻击、广告 spam、违法违规、其他）和可选补充说明（≤500 字）。
+- 校验与错误映射在 `frontend/src/lib/danmaku-report.ts`：
+  - 原因必选，原因 ≤100 字，补充说明 ≤500 字，空补充说明不提交。
+  - `40101` 引导登录，`40301`/`40401`/`40904`/`42901` 分别给出明确提示。
+- 提交期间禁用按钮并阻止关闭 Dialog，避免重复请求；成功后关闭 Dialog、显示短暂成功提示，并将该弹幕行标记为“已举报”。
+- 举报成功不重新加载弹幕、不删除弹幕，不影响播放器与弹幕渲染。
+- 复用 `useDanmakuData.reportDanmaku`（内部为 Orval 生成的 `useReportDanmaku`），举报人身份由 JWT 决定。
+
 ## 5. 业务流程
 
 ```mermaid
@@ -174,10 +186,11 @@ sequenceDiagram
 | 配置 | `config/DanmakuProperties.java`、`config/DanmakuConfig.java` |
 | 数据 | `entity/VideoDanmaku.java`、`entity/VideoDanmakuReport.java`、`mapper/VideoDanmakuMapper.java`、`mapper/VideoDanmakuReportMapper.java`、`resources/mapper/VideoDanmakuMapper.xml`、`VideoDanmakuReportMapper.xml` |
 | 枚举 | `common/DanmakuType.java`、`DanmakuStatus.java`、`DanmakuFontSize.java`、`DanmakuReportStatus.java` |
-| 前端组件 | `frontend/src/components/video/DanmakuLayer.tsx`、`DanmakuControls.tsx`、`DanmakuComposer.tsx`、`DanmakuSettingsPopover.tsx` |
+| 前端组件 | `frontend/src/components/video/DanmakuLayer.tsx`、`DanmakuControls.tsx`、`DanmakuComposer.tsx`、`DanmakuSettingsPopover.tsx`、`DanmakuReportDialog.tsx` |
 | 前端数据 | `frontend/src/hooks/useDanmakuData.ts` |
 | 前端渲染 | `frontend/src/lib/danmaku-renderer.ts`、`danmaku-convert.ts`、`danmaku-types.ts` |
 | 前端设置 | `frontend/src/lib/danmaku-settings.ts`、`frontend/src/contexts/DanmakuSettingsContext.tsx` |
+| 前端举报 | `frontend/src/lib/danmaku-report.ts` |
 | 播放器集成 | `frontend/src/components/video/VideoPlayer.tsx` |
 
 ## 9. 模块依赖
@@ -191,7 +204,7 @@ sequenceDiagram
 ## 10. 当前限制
 
 - 使用 REST 窗口查询，没有 WebSocket/SSE 实时推送；新弹幕需要窗口刷新或发送者本地插入。
-- 普通用户举报只有后端接口，前端没有入口组件。
+- 普通用户举报入口已由 F-19 补齐；举报成功只会在当前会话标记“已举报”，刷新后由后端 `40904` 兜底提示。
 - 无弹幕点赞、搜索、图片/语音、屏蔽词、智能过滤。
 - 无完整运营后台（全局检索、统计、审计）。
 - `video_danmaku_report.status` 存在历史注释差异（`ACCEPTED` → `APPROVED`），历史数据是否含 `ACCEPTED` 待核实。
