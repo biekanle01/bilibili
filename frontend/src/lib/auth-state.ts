@@ -52,6 +52,9 @@ export function isProtectedAuthUrl(url: string | undefined, method?: string): bo
     return false
   }
   const path = url.replace(/^https?:\/\/[^/]+/i, '').replace(/^\/api(?=\/)/, '')
+  if (path === '/notifications' || path.startsWith('/notifications/')) {
+    return true
+  }
   if (PROTECTED_URL_PREFIXES.some((prefix) => path.startsWith(`${prefix}/`))) {
     return true
   }

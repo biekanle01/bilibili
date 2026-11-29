@@ -1,6 +1,7 @@
 package com.example.backend.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -21,6 +22,9 @@ public class VideoComment {
     private Long videoId;
 
     private Long userId;
+
+    @TableField("parent_comment_id")
+    private Long parentId;
 
     private String content;
 

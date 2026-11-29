@@ -113,4 +113,12 @@ describe('isProtectedAuthUrl', () => {
     expect(isProtectedAuthUrl('/videos/upload/complete', 'POST')).toBe(true)
     expect(isProtectedAuthUrl('/videos/upload/abc', 'DELETE')).toBe(true)
   })
+
+  it('通知接口 401 触发清理', () => {
+    expect(isProtectedAuthUrl('/notifications')).toBe(true)
+    expect(isProtectedAuthUrl('/api/notifications')).toBe(true)
+    expect(isProtectedAuthUrl('/notifications/unread-count')).toBe(true)
+    expect(isProtectedAuthUrl('/api/notifications/5/read', 'PUT')).toBe(true)
+    expect(isProtectedAuthUrl('/notifications/read-all', 'PUT')).toBe(true)
+  })
 })

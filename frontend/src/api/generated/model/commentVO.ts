@@ -11,6 +11,8 @@ export interface CommentVO {
   videoId?: string;
   userId?: string;
   nickname?: string;
+  parentId?: string;
+  parentNickname?: string;
   content?: string;
   createdAt?: string;
 }

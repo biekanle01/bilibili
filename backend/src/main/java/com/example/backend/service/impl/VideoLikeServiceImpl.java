@@ -2,9 +2,13 @@ package com.example.backend.service.impl;
 
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.NotificationTargetType;
+import com.example.backend.common.NotificationType;
 import com.example.backend.common.VideoProcessingStatus;
 import com.example.backend.entity.Video;
 import com.example.backend.entity.VideoLike;
+import com.example.backend.event.NotificationCreateEvent;
+import com.example.backend.event.NotificationPublisher;
 import com.example.backend.mapper.VideoLikeMapper;
 import com.example.backend.mapper.VideoMapper;
 import com.example.backend.service.VideoLikeService;
@@ -32,6 +36,8 @@ public class VideoLikeServiceImpl extends ServiceImpl<VideoLikeMapper, VideoLike
 
     private final VideoMapper videoMapper;
 
+    private final NotificationPublisher notificationPublisher;
+
     @Override
     public LikeStatusVO getStatus(long videoId, Long userId) {
         requireVideo(videoId);
@@ -42,8 +48,17 @@ public class VideoLikeServiceImpl extends ServiceImpl<VideoLikeMapper, VideoLike
     @Override
     @Transactional
     public LikeStatusVO like(long videoId, long userId) {
-        requireVideo(videoId);
+        Video video = requireVideo(videoId);
+        boolean alreadyLiked = likeMapper.countActive(videoId, userId) > 0;
         likeMapper.upsertLike(videoId, userId);
+        // 仅首次有效点赞触发通知，重复点赞不产生重复通知。
+        if (!alreadyLiked
+                && video.getUserId() != null
+                && !video.getUserId().equals(userId)) {
+            notificationPublisher.publishAfterCommit(new NotificationCreateEvent(
+                    video.getUserId(), userId, NotificationType.VIDEO_LIKE,
+                    NotificationTargetType.VIDEO, videoId, null, null));
+        }
         return new LikeStatusVO(true, likeMapper.countByVideoId(videoId));
     }
 
@@ -55,11 +70,12 @@ public class VideoLikeServiceImpl extends ServiceImpl<VideoLikeMapper, VideoLike
         return new LikeStatusVO(false, likeMapper.countByVideoId(videoId));
     }
 
-    private void requireVideo(long videoId) {
+    private Video requireVideo(long videoId) {
         Video video = videoMapper.selectById(videoId);
         if (video == null
                 || !VideoProcessingStatus.COMPLETED.name().equals(video.getProcessingStatus())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);
         }
+        return video;
     }
 }

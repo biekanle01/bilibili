@@ -111,7 +111,7 @@ class CommentControllerTest {
     }
 
     private CommentVO commentVO() {
-        return new CommentVO("1", "1", "1", "爱丽丝", "很棒的视频",
+        return new CommentVO("1", "1", "1", "爱丽丝", null, null, "很棒的视频",
                 LocalDateTime.of(2026, 11, 29, 10, 0));
     }
 }

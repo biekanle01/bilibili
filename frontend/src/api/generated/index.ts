@@ -7,6 +7,7 @@ export * from './favorite/favorite';
 export * from './follow/follow';
 export * from './history/history';
 export * from './like/like';
+export * from './notification/notification';
 export * from './profile/profile';
 export * from './space/space';
 export * from './submission/submission';

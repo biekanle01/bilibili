@@ -4,8 +4,12 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.example.backend.common.BusinessException;
 import com.example.backend.common.ErrorCode;
+import com.example.backend.common.NotificationTargetType;
+import com.example.backend.common.NotificationType;
 import com.example.backend.dto.UserSummaryRow;
 import com.example.backend.entity.UserFollow;
+import com.example.backend.event.NotificationCreateEvent;
+import com.example.backend.event.NotificationPublisher;
 import com.example.backend.mapper.UserFollowMapper;
 import com.example.backend.mapper.UserMapper;
 import com.example.backend.service.UserFollowService;
@@ -35,6 +39,7 @@ public class UserFollowServiceImpl extends ServiceImpl<UserFollowMapper, UserFol
 
     private final UserFollowMapper followMapper;
     private final UserMapper userMapper;
+    private final NotificationPublisher notificationPublisher;
 
     @Override
     @Transactional
@@ -45,8 +50,15 @@ public class UserFollowServiceImpl extends ServiceImpl<UserFollowMapper, UserFol
         if (userMapper.selectById(targetUserId) == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, USER_NOT_FOUND);
         }
+        boolean alreadyFollowing = followMapper.countActive(currentUserId, targetUserId) > 0;
         // 唯一索引 + upsert 保证并发重复关注不会产生重复记录。
         followMapper.upsertFollow(currentUserId, targetUserId);
+        // 仅首次有效关注触发通知，重复关注不产生重复通知。
+        if (!alreadyFollowing) {
+            notificationPublisher.publishAfterCommit(new NotificationCreateEvent(
+                    targetUserId, currentUserId, NotificationType.USER_FOLLOW,
+                    NotificationTargetType.USER, currentUserId, null, null));
+        }
     }
 
     @Override
