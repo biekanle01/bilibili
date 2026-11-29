@@ -18,6 +18,11 @@ public interface UserNotificationMapper extends BaseMapper<UserNotification> {
                                                 @Param("recipientId") long recipientId);
 
     /**
+     * 按 ID 查询通知并附带触发用户公开资料。
+     */
+    NotificationRow selectRowById(@Param("id") long id);
+
+    /**
      * 统计接收者未读通知数量。
      */
     long countUnread(@Param("recipientId") long recipientId);

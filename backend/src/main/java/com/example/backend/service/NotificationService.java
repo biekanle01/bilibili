@@ -11,8 +11,10 @@ public interface NotificationService {
 
     /**
      * 创建通知；接收者与触发者相同时不创建。
+     *
+     * @return 已持久化的通知展示信息；未创建时返回 null
      */
-    void createNotification(NotificationCreateEvent event);
+    NotificationVO createNotification(NotificationCreateEvent event);
 
     /**
      * 分页查询指定接收者的通知。

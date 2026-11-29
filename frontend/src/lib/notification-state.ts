@@ -1,4 +1,4 @@
-import type { NotificationVO } from '@/api/generated/model'
+import type { NotificationVO, PageResultNotificationVO } from '@/api/generated/model'
 import { getGetUnreadNotificationCountQueryKey } from '@/api/generated/notification/notification'
 
 export const NOTIFICATION_PAGE_SIZE = 20
@@ -85,6 +85,29 @@ export function applyNotificationRead(
  */
 export function applyAllNotificationsRead(list: NotificationVO[]): NotificationVO[] {
   return list.map((notification) => (notification.read ? notification : { ...notification, read: true }))
+}
+
+/**
+ * 将 SSE 实时到达的新通知插入第一页缓存，重复通知按 ID 去重。
+ * 其他分页保持不动，避免破坏当前页数据与滚动位置。
+ */
+export function applyNotificationCreated(
+  data: PageResultNotificationVO | undefined,
+  notification: NotificationVO,
+): PageResultNotificationVO | undefined {
+  if (!data || !notification.id) {
+    return data
+  }
+  const list = data.list ?? []
+  if (list.some((item) => item.id === notification.id)) {
+    return data
+  }
+  if ((data.page ?? 1) !== 1) {
+    return data
+  }
+  const nextList = [notification, ...list].slice(0, NOTIFICATION_PAGE_SIZE)
+  const total = (data.total ?? list.length) + 1
+  return { ...data, list: nextList, total, hasMore: nextList.length < total }
 }
 
 /**

@@ -9,12 +9,14 @@ import com.example.backend.dto.NotificationRow;
 import com.example.backend.entity.UserNotification;
 import com.example.backend.event.NotificationCreateEvent;
 import com.example.backend.mapper.UserNotificationMapper;
+import com.example.backend.realtime.NotificationRealtimeEvent;
 import com.example.backend.service.UserBlockService;
 import com.example.backend.vo.NotificationVO;
 import com.example.backend.vo.PageResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,6 +24,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -31,13 +34,15 @@ class NotificationServiceImplTest {
 
     private UserNotificationMapper notificationMapper;
     private UserBlockService userBlockService;
+    private ApplicationEventPublisher eventPublisher;
     private NotificationServiceImpl notificationService;
 
     @BeforeEach
     void setUp() {
         notificationMapper = mock(UserNotificationMapper.class);
         userBlockService = mock(UserBlockService.class);
-        notificationService = new NotificationServiceImpl(notificationMapper, userBlockService);
+        eventPublisher = mock(ApplicationEventPublisher.class);
+        notificationService = new NotificationServiceImpl(notificationMapper, userBlockService, eventPublisher);
     }
 
     @Test
@@ -77,6 +82,44 @@ class NotificationServiceImplTest {
         notificationService.createNotification(event);
 
         verify(notificationMapper, never()).insert(any(UserNotification.class));
+    }
+
+    @Test
+    void createNotification_shouldPublishRealtimeEventWithPersistedNotification() {
+        NotificationCreateEvent event = new NotificationCreateEvent(
+                2L, 1L, NotificationType.VIDEO_LIKE, NotificationTargetType.VIDEO, 10L, null, null);
+        doAnswer(invocation -> {
+            UserNotification saved = invocation.getArgument(0);
+            saved.setId(9L);
+            return 1;
+        }).when(notificationMapper).insert(any(UserNotification.class));
+        when(notificationMapper.selectRowById(9L))
+                .thenReturn(row(9L, NotificationType.VIDEO_LIKE, NotificationTargetType.VIDEO, 10L, null));
+        when(notificationMapper.countUnread(2L)).thenReturn(3L);
+
+        NotificationVO result = notificationService.createNotification(event);
+
+        assertThat(result).isNotNull();
+        assertThat(result.id()).isEqualTo("9");
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        NotificationRealtimeEvent realtimeEvent = (NotificationRealtimeEvent) captor.getValue();
+        assertThat(realtimeEvent.recipientId()).isEqualTo(2L);
+        assertThat(realtimeEvent.notification()).isNotNull();
+        assertThat(realtimeEvent.notification().id()).isEqualTo("9");
+        assertThat(realtimeEvent.unreadCount()).isEqualTo(3L);
+    }
+
+    @Test
+    void createNotification_shouldStillPersistWhenNotificationHasNoRealtimePayload() {
+        NotificationCreateEvent event = new NotificationCreateEvent(
+                2L, 1L, NotificationType.VIDEO_LIKE, NotificationTargetType.VIDEO, 10L, null, null);
+
+        NotificationVO result = notificationService.createNotification(event);
+
+        assertThat(result).isNull();
+        verify(notificationMapper).insert(any(UserNotification.class));
+        verify(eventPublisher).publishEvent(any(NotificationRealtimeEvent.class));
     }
 
     @Test
@@ -146,10 +189,16 @@ class NotificationServiceImplTest {
     @Test
     void markRead_shouldUpdateOwnUnreadNotification() {
         when(notificationMapper.selectById(5L)).thenReturn(notification(5L, 7L, 0));
+        when(notificationMapper.countUnread(7L)).thenReturn(2L);
 
         notificationService.markRead(5L, 7L);
 
         verify(notificationMapper).markRead(5L, 7L);
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        NotificationRealtimeEvent realtimeEvent = (NotificationRealtimeEvent) captor.getValue();
+        assertThat(realtimeEvent.notification()).isNull();
+        assertThat(realtimeEvent.unreadCount()).isEqualTo(2L);
     }
 
     @Test
@@ -159,13 +208,20 @@ class NotificationServiceImplTest {
         notificationService.markRead(5L, 7L);
 
         verify(notificationMapper, never()).markRead(5L, 7L);
+        verify(eventPublisher, never()).publishEvent(any());
     }
 
     @Test
-    void markAllRead_shouldUpdateAllForRecipient() {
+    void markAllRead_shouldUpdateAllForRecipientAndPublishUnreadCount() {
+        when(notificationMapper.countUnread(7L)).thenReturn(0L);
+
         notificationService.markAllRead(7L);
 
         verify(notificationMapper).markAllRead(7L);
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        NotificationRealtimeEvent realtimeEvent = (NotificationRealtimeEvent) captor.getValue();
+        assertThat(realtimeEvent.unreadCount()).isZero();
     }
 
     private NotificationRow row(long id, NotificationType type, NotificationTargetType targetType,

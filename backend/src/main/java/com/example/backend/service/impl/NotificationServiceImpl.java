@@ -8,11 +8,13 @@ import com.example.backend.dto.NotificationRow;
 import com.example.backend.entity.UserNotification;
 import com.example.backend.event.NotificationCreateEvent;
 import com.example.backend.mapper.UserNotificationMapper;
+import com.example.backend.realtime.NotificationRealtimeEvent;
 import com.example.backend.service.NotificationService;
 import com.example.backend.service.UserBlockService;
 import com.example.backend.vo.NotificationVO;
 import com.example.backend.vo.PageResult;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,16 +33,17 @@ public class NotificationServiceImpl implements NotificationService {
 
     private final UserNotificationMapper notificationMapper;
     private final UserBlockService userBlockService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
-    public void createNotification(NotificationCreateEvent event) {
+    public NotificationVO createNotification(NotificationCreateEvent event) {
         if (event == null || Objects.equals(event.recipientId(), event.senderId())) {
-            return;
+            return null;
         }
         // 拉黑关系中的双方不再产生新的关注、评论等通知；历史通知保留不删除。
         if (userBlockService.hasBlockRelation(event.recipientId(), event.senderId())) {
-            return;
+            return null;
         }
         UserNotification notification = new UserNotification();
         notification.setRecipientId(event.recipientId());
@@ -52,6 +55,18 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setContent(event.content());
         notification.setIsRead(0);
         notificationMapper.insert(notification);
+
+        NotificationVO notificationVO = null;
+        if (notification.getId() != null) {
+            NotificationRow row = notificationMapper.selectRowById(notification.getId());
+            if (row != null) {
+                notificationVO = toVO(row);
+            }
+        }
+        // 事务提交后再推送 SSE，未读数量以本次事务内的真实查询结果为准。
+        eventPublisher.publishEvent(new NotificationRealtimeEvent(
+                event.recipientId(), notificationVO, notificationMapper.countUnread(event.recipientId())));
+        return notificationVO;
     }
 
     @Override
@@ -82,6 +97,7 @@ public class NotificationServiceImpl implements NotificationService {
         }
         if (!Integer.valueOf(1).equals(notification.getIsRead())) {
             notificationMapper.markRead(notificationId, recipientId);
+            publishUnreadCount(recipientId);
         }
     }
 
@@ -89,6 +105,12 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional
     public void markAllRead(long recipientId) {
         notificationMapper.markAllRead(recipientId);
+        publishUnreadCount(recipientId);
+    }
+
+    private void publishUnreadCount(long recipientId) {
+        eventPublisher.publishEvent(new NotificationRealtimeEvent(
+                recipientId, null, notificationMapper.countUnread(recipientId)));
     }
 
     private NotificationVO toVO(NotificationRow row) {

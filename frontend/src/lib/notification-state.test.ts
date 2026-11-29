@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { NotificationVO } from '@/api/generated/model'
 import {
   applyAllNotificationsRead,
+  applyNotificationCreated,
   applyNotificationRead,
   formatUnreadBadge,
   notificationActionLabel,
@@ -93,5 +94,37 @@ describe('notificationSenderName', () => {
     expect(notificationSenderName(base)).toBe('爱丽丝')
     expect(notificationSenderName({ ...base, senderNickname: '  ' })).toBe('已注销用户')
     expect(notificationSenderName({ ...base, senderNickname: undefined })).toBe('已注销用户')
+  })
+})
+
+describe('applyNotificationCreated', () => {
+  const page = {
+    list: [base, { ...base, id: '2' }],
+    page: 1,
+    size: 20,
+    total: 2,
+    hasMore: false,
+  }
+
+  it('新通知插入第一页并更新总数', () => {
+    const updated = applyNotificationCreated(page, { ...base, id: '3' })
+    expect(updated?.list?.[0].id).toBe('3')
+    expect(updated?.total).toBe(3)
+    expect(updated?.list).toHaveLength(3)
+  })
+
+  it('已存在的通知不会重复插入', () => {
+    const updated = applyNotificationCreated(page, { ...base, id: '1' })
+    expect(updated).toBe(page)
+  })
+
+  it('非第一页不插入，避免分页错位', () => {
+    const secondPage = { ...page, page: 2 }
+    expect(applyNotificationCreated(secondPage, { ...base, id: '3' })).toBe(secondPage)
+  })
+
+  it('无缓存或缺少 ID 时保持原样', () => {
+    expect(applyNotificationCreated(undefined, base)).toBeUndefined()
+    expect(applyNotificationCreated(page, { ...base, id: undefined })).toBe(page)
   })
 })
