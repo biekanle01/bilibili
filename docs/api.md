@@ -273,7 +273,21 @@ Controller：`controller/AdminCommentController.java`
 
 删除复用 `video_comment.is_deleted` 逻辑删除与条件更新防并发，操作管理员取自 JWT；弹幕管理继续复用 §3.12 的 `/api/admin/danmaku-reports/**`。
 
-### 3.16 文档与健康检查
+### 3.16 管理员视频管理
+
+Controller：`controller/AdminVideoController.java`
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/videos` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 视频分页；`page,size,videoId?,title?,userId?,reviewStatus?,visibilityStatus?,sort?`，`size` ≤50 |
+| GET | `/api/admin/videos/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 视频详情：资料、投稿用户、分类、审核/处理/可见状态、播放/点赞/收藏统计与清晰度列表 |
+| POST | `/api/admin/videos/{id}/takedown` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 下架；body `{reason}` 必填且 ≤ 500 字符 |
+| POST | `/api/admin/videos/{id}/restore` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 恢复；body `{reason?}` 可选 |
+| GET | `/api/admin/videos/{id}/operations` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 该视频下架/恢复操作记录分页 |
+
+下架只切换 `video.visibility_status`（`VISIBLE` → `HIDDEN`），不删除视频记录与媒体文件；恢复不改变 `processing_status`、`review_status`。重复下架/恢复返回 409，视频不存在返回 404。公开侧（§3.3 列表/搜索/详情/播放量、清晰度、处理状态与 UP 主投稿）对 `HIDDEN` 或 `REJECTED` 视频统一返回 404。
+
+### 3.17 文档与健康检查
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|

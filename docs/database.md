@@ -5,8 +5,8 @@
 - 数据库：MySQL 8.4（`docker-compose.yml`）
 - 数据库名：`bilibili`
 - 迁移目录：`backend/src/main/resources/db/migration/`
-- 当前最新迁移：`V23`
-- 下一次可用版本：`V24`
+- 当前最新迁移：`V24`
+- 下一次可用版本：`V25`
 
 ## 1. 全局约定
 
@@ -25,7 +25,7 @@
 
 | 表 | 用途 | 引入迁移 |
 |---|---|---|
-| `video` | 视频元数据、播放量、分类、处理状态 | `V1`（`V3`/`V9`/`V11`/`V14`/`V15` 扩展） |
+| `video` | 视频元数据、播放量、分类、处理状态、审核与可见状态 | `V1`（`V3`/`V9`/`V11`/`V14`/`V15`/`V24` 扩展） |
 | `app_user` | 用户账号、资料、角色、账号状态 | `V4`（`V6`/`V14`/`V17`/`V22` 扩展） |
 | `video_comment` | 视频评论与回复关系 | `V5`（`V16` 扩展 `parent_comment_id`） |
 | `video_like` | 视频点赞关系 | `V7` |
@@ -44,6 +44,7 @@
 | `video_quality` | 视频多清晰度版本 | `V21` |
 | `user_admin_operation` | 管理员封禁/解封操作记录 | `V22` |
 | `admin_comment_operation` | 管理员评论操作记录 | `V23` |
+| `video_admin_operation` | 管理员视频下架/恢复操作记录 | `V24` |
 
 另有 Flyway 自管表 `flyway_schema_history`，不属于业务表。
 
@@ -104,6 +105,8 @@ erDiagram
 | `codec` | VARCHAR(50) | NULL | 编码格式 |
 | `file_size` | BIGINT | NULL | 标准播放文件大小 |
 | `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 创建时间 |
+| `review_status` | VARCHAR(20) | NOT NULL DEFAULT 'APPROVED' | 审核状态：`PENDING`/`APPROVED`/`REJECTED`（`V24`） |
+| `visibility_status` | VARCHAR(20) | NOT NULL DEFAULT 'VISIBLE' | 可见状态：`VISIBLE`/`HIDDEN`（管理员下架，`V24`） |
 | `is_deleted` | TINYINT | NOT NULL DEFAULT 0 | 逻辑删除 |
 
 索引：
@@ -114,6 +117,10 @@ erDiagram
 - `idx_video_processing(processing_status, processing_attempts, id)`
 - `idx_video_user_published(user_id, is_deleted, processing_status, created_at DESC, id DESC)`
 - `idx_video_user_manage(user_id, is_deleted, created_at DESC, id DESC)`
+- `idx_video_admin_filter(visibility_status, review_status, created_at DESC, id DESC)`
+- `idx_video_admin_user(user_id, created_at DESC, id DESC)`
+
+状态口径：`is_deleted`（用户删除）、`processing_status`（转码处理）、`review_status`（审核）、`visibility_status`（管理员下架）四者相互独立，公开查询需同时满足 `is_deleted = 0`、`processing_status = 'COMPLETED'`、`review_status = 'APPROVED'`、`visibility_status = 'VISIBLE'`。
 
 ### 4.2 `app_user`
 
@@ -286,6 +293,17 @@ erDiagram
 
 仅追加，不随评论逻辑删除而清理；弹幕审核记录继续复用 `video_danmaku_report` 的 `reviewer_user_id`/`reviewed_at`/`review_note`，不重复建表。
 
+### 4.17 `video_admin_operation`
+
+`id`、`video_id`、`admin_user_id`、`operation_type VARCHAR(20)`（`TAKEDOWN` 下架 / `RESTORE` 恢复）、`reason VARCHAR(500)`（可空，下架时必填）、`created_at`。
+
+索引：
+
+- `idx_video_admin_operation_video(video_id, created_at DESC, id DESC)`
+- `idx_video_admin_operation_admin(admin_user_id, created_at, id)`
+
+仅追加，不随视频逻辑删除而清理；下架与恢复在同一事务内写入。本表只覆盖视频下架/恢复，不等于全站审计。
+
 ## 5. Flyway 迁移历史
 
 | 版本 | 文件 | 内容 |
@@ -313,10 +331,11 @@ erDiagram
 | `V21` | `create_video_quality` | `video_quality` 表、`(video_id, quality_label)` 唯一键、清晰度查询索引 |
 | `V22` | `add_user_ban_and_admin_operation` | `app_user.status`、封禁信息、状态索引、`user_admin_operation` |
 | `V23` | `create_admin_comment_operation` | `admin_comment_operation` 表与评论/操作人索引 |
+| `V24` | `add_video_admin_management` | `video.review_status`/`visibility_status`、两个管理索引、`video_admin_operation` |
 
 约束：
 
-- 已应用迁移不可修改；结构变更只能追加 `V24+`。
+- 已应用迁移不可修改；结构变更只能追加 `V25+`。
 - 含数据回填的迁移（`V6`/`V9`/`V11`/`V14`/`V18`）重放依赖当时数据状态。
 - 不要为了文档整理新增迁移。
 

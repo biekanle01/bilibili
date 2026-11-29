@@ -36,9 +36,8 @@ export const ADMIN_MENU: AdminMenuItem[] = [
   {
     to: '/admin/videos',
     label: '视频管理',
-    description: '视频检索、审核、下架与恢复',
+    description: '视频检索、详情、下架与恢复',
     icon: Video,
-    planned: true,
   },
   {
     to: '/admin/comments',

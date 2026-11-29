@@ -239,6 +239,59 @@ class VideoServiceImplTest {
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
     }
 
+    @Test
+    void getVideoDetail_shouldHideAdminTakedownVideo() {
+        Video video = sampleVideo(1L);
+        video.setVisibilityStatus("HIDDEN");
+        when(videoMapper.selectById(1L)).thenReturn(video);
+
+        BusinessException exception = catchThrowableOfType(
+                () -> videoService.getVideoDetail(1L), BusinessException.class);
+
+        assertThat(exception).isNotNull();
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void getVideoDetail_shouldHideReviewRejectedVideo() {
+        Video video = sampleVideo(1L);
+        video.setReviewStatus("REJECTED");
+        when(videoMapper.selectById(1L)).thenReturn(video);
+
+        BusinessException exception = catchThrowableOfType(
+                () -> videoService.getVideoDetail(1L), BusinessException.class);
+
+        assertThat(exception).isNotNull();
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void getProcessingStatus_shouldHideAdminTakedownVideo() {
+        Video video = sampleVideo(1L);
+        video.setVisibilityStatus("HIDDEN");
+        when(videoMapper.selectById(1L)).thenReturn(video);
+
+        BusinessException exception = catchThrowableOfType(
+                () -> videoService.getProcessingStatus(1L), BusinessException.class);
+
+        assertThat(exception).isNotNull();
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void listVideoQualities_shouldHideAdminTakedownVideo() {
+        Video video = sampleVideo(1L);
+        video.setVisibilityStatus("HIDDEN");
+        when(videoMapper.selectById(1L)).thenReturn(video);
+
+        BusinessException exception = catchThrowableOfType(
+                () -> videoService.listVideoQualities(1L), BusinessException.class);
+
+        assertThat(exception).isNotNull();
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
+        verify(videoQualityService, never()).listAvailable(1L);
+    }
+
     private VideoPageQuery query(int page, int size) {
         VideoPageQuery query = new VideoPageQuery();
         query.setPage(page);

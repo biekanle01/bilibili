@@ -13,8 +13,10 @@
 - 管理员用户管理：全站用户分页/搜索/筛选、用户详情、封禁与解封、操作记录（F-28）。
 - 管理员评论分页、筛选、详情上下文与带原因的逻辑删除（F-29）。
 - 评论操作记录（`admin_comment_operation`，仅追加）。
+- 管理员视频管理：分页/搜索/筛选、视频详情、违规下架与恢复、操作记录（F-30）。
+- 视频审核/可见状态字段（`review_status` / `visibility_status`）与公开侧过滤。
 
-不包含：视频审核、举报统计、举报全量管理、全站审计日志、可视化角色授权、管理员角色体系管理。评论 @ 提及、弹幕发送与展示由原有评论/弹幕模块负责。
+不包含：视频审核流转与申诉、举报统计、举报全量管理、全站审计日志、可视化角色授权、管理员角色体系管理。评论 @ 提及、弹幕发送与展示由原有评论/弹幕模块负责。
 
 ## 2. 技术选型
 
@@ -83,7 +85,7 @@
   - 未登录跳登录并携带回跳地址。
   - 非管理员展示“无权访问”。
 - `/admin/administrators` 额外由 `SuperAdminRouteGuard` 限制为 `SUPER_ADMIN`；后端同步限制接口。
-- 用户管理已由 F-28 实现（见 3.6），路由 `/admin/users`、`/admin/users/:id` 使用真实页面；评论管理由 F-29 实现（见 3.7），路由 `/admin/comments`、`/admin/comments/:id`；视频管理仍为标注“待开放”的占位页；举报管理复用弹幕举报审核页面。
+- 用户管理已由 F-28 实现（见 3.6），路由 `/admin/users`、`/admin/users/:id` 使用真实页面；评论管理由 F-29 实现（见 3.7），路由 `/admin/comments`、`/admin/comments/:id`；视频管理由 F-30 实现（见 3.8），路由 `/admin/videos`、`/admin/videos/:id` 使用真实页面，占位页已无入口；举报管理复用弹幕举报审核页面。
 - 菜单中的“评论管理”与“弹幕管理”均位于后台内容管理入口，旧的“评论与弹幕管理”占位入口已移除。
 - 弹幕管理复用 F-18 的弹幕举报审核页面与接口，不新增重复接口。
 - Header“管理后台”入口仅管理员可见。
@@ -111,6 +113,15 @@
 - 删除原因必填（≤500 字），操作管理员 ID 只取自 JWT；删除与 `admin_comment_operation` 写入在同一事务内，无恢复接口。
 - 弹幕管理继续复用 F-18 的 `/api/admin/danmaku-reports/**` 与 `/admin/danmaku-reports` 页面，仅把菜单入口命名为“弹幕管理”，不重复建表或新增接口。
 
+### 3.8 视频管理（F-30）
+
+- 接口：`GET /api/admin/videos`、`GET /api/admin/videos/{id}`、`POST /api/admin/videos/{id}/takedown`、`POST /api/admin/videos/{id}/restore`、`GET /api/admin/videos/{id}/operations`。
+- 状态四分离：`is_deleted`（用户删除）、`processing_status`（转码处理）、`review_status`（审核）、`visibility_status`（管理员下架）；下架只改 `visibility_status`，不删记录、不删原始文件与清晰度文件。
+- 列表/详情由 `AdminVideoMapper` 查询，返回封面、标题、投稿用户 UID/昵称、时间、审核/处理/可见状态与播放/点赞/收藏统计；不返回 `source_object_key` 与 MinIO 凭证。
+- 查询参数校验：`page ≥ 1`、`size ≤ 50`、`videoId`/`userId` 正整数、`title ≤ 120` 且转义 LIKE 通配符、状态取枚举值、`sort` 为 `LATEST`/`OLDEST`。
+- 下架/恢复使用条件更新（`WHERE visibility_status = 'VISIBLE'` / `'HIDDEN'`）防并发，重复操作 409；原因下架必填（≤500）、恢复可选；操作管理员取自 JWT，同事务写 `video_admin_operation`。
+- 公开侧过滤：视频列表、搜索、详情、播放量自增、清晰度、处理状态、UP 主投稿列表与投稿数均要求 `visibility_status = 'VISIBLE'` 且 `review_status = 'APPROVED'`，否则统一 404；恢复不改变处理/审核状态，处理失败视频仍不可播放。
+
 ## 4. 前后端职责
 
 | 职责 | 前端 | 后端 |
@@ -122,6 +133,7 @@
 | 审计信息 | 展示审核人/时间/备注 | 写入 `reviewer_user_id`/`reviewed_at`/`review_note` |
 | 用户管理 | 分页搜索、详情统计、封禁/解封二次确认 | 条件更新 `app_user.status`、事务写 `user_admin_operation`、封禁状态参与鉴权 |
 | 评论管理 | 列表筛选、详情上下文、删除原因二次确认 | 条件更新 `video_comment.is_deleted`、清理提及关系、事务写 `admin_comment_operation` |
+| 视频管理 | 列表筛选、详情统计、下架/恢复二次确认 | 条件更新 `video.visibility_status`、事务写 `video_admin_operation`、公开查询过滤 HIDDEN/REJECTED |
 
 ## 5. 数据流
 
@@ -163,6 +175,8 @@ sequenceDiagram
 - `app_user.status`：`ACTIVE` / `BANNED`（`V22`），附 `ban_reason`、`banned_at`、`banned_by`。
 - `user_admin_operation`：`admin_user_id`、`target_user_id`、`operation_type`（`BAN`/`UNBAN`）、`reason`、`created_at`，只追加不删除。
 - `admin_comment_operation`（`V23`）：评论管理员操作记录，字段见 [database.md](../database.md) §4.16。
+- `video.review_status` / `visibility_status`（`V24`）：审核状态与管理员可见状态，存量默认 `APPROVED` / `VISIBLE`。
+- `video_admin_operation`（`V24`）：视频下架/恢复操作记录（`video_id`、`admin_user_id`、`operation_type`、`reason`、`created_at`），只追加，字段见 [database.md](../database.md) §4.17。
 - `video_comment`：评论删除沿用 `is_deleted` 逻辑删除，不物理删除记录。
 
 完整定义见 [database.md](../database.md)。
@@ -185,30 +199,36 @@ sequenceDiagram
 | GET | `/api/admin/comments/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 评论详情与上下文 |
 | DELETE | `/api/admin/comments/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 删除评论（原因必填） |
 | GET | `/api/admin/comments/{id}/operations` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 评论操作记录 |
+| GET | `/api/admin/videos` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 视频分页、搜索、审核/可见状态筛选与排序 |
+| GET | `/api/admin/videos/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 视频详情与统计 |
+| POST | `/api/admin/videos/{id}/takedown` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 下架（原因必填） |
+| POST | `/api/admin/videos/{id}/restore` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 恢复（原因可选） |
+| GET | `/api/admin/videos/{id}/operations` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 视频操作记录 |
 
-完整参数、VO 字段与错误码见 [api.md](../api.md) §3.12–§3.15。
+完整参数、VO 字段与错误码见 [api.md](../api.md) §3.12–§3.16。
 
 ## 8. 代码入口
 
 | 层 | 文件 |
 |---|---|
-| Controller | `controller/AdminDanmakuReportController.java`、`controller/AdminCommentController.java`、`controller/AdminDashboardController.java`、`controller/AdminAdministratorController.java`、`controller/AdminUserController.java` |
-| Service | `service/AdminDanmakuReportService.java`、`AdminCommentService.java`、`AdminDashboardService.java`、`AdminAdministratorService.java`、`AdminUserService.java` 及对应 `service/impl/` |
+| Controller | `controller/AdminDanmakuReportController.java`、`controller/AdminCommentController.java`、`controller/AdminDashboardController.java`、`controller/AdminAdministratorController.java`、`controller/AdminUserController.java`、`controller/AdminVideoController.java` |
+| Service | `service/AdminDanmakuReportService.java`、`AdminCommentService.java`、`AdminDashboardService.java`、`AdminAdministratorService.java`、`AdminUserService.java`、`AdminVideoService.java` 及对应 `service/impl/` |
 | 安全 | `config/SecurityConfig.java`、`security/JwtAuthenticationFilter.java`、`security/RestAccessDeniedHandler.java`、`security/RestAuthenticationEntryPoint.java` |
 | 角色/状态 | `common/UserRole.java`、`common/UserStatus.java`、`common/AdminUserOperationType.java`、`common/DanmakuReportStatus.java`、`common/ErrorCode.java` |
-| 数据 | `entity/VideoDanmakuReport.java`、`mapper/VideoDanmakuReportMapper.java`、`entity/UserAdminOperation.java`、`mapper/AdminDashboardMapper.java`、`mapper/AdminUserMapper.java`、`mapper/UserAdminOperationMapper.java`、`entity/AdminCommentOperation.java`、`mapper/AdminCommentMapper.java`、`mapper/AdminCommentOperationMapper.java` 及对应 XML |
-| DTO/VO | `dto/DanmakuReportQuery.java`、`dto/AdminDanmakuReportRow.java`、`dto/AdminDashboardStatisticsRow.java`、`dto/AdminRecentUserRow.java`、`dto/AdminRecentVideoRow.java`、`dto/ReviewDanmakuReportRequest.java`、`dto/AdminUserQuery.java`、`dto/BanUserRequest.java`、`dto/UnbanUserRequest.java`、`dto/AdminCommentQuery.java`、`dto/AdminCommentRow.java`、`dto/AdminCommentOperationRow.java`、`dto/AdminDeleteCommentRequest.java`、`vo/AdminDanmakuReportVO.java`、`vo/AdminDashboardVO.java`、`vo/AdminAccountVO.java`、`vo/AdminUser*.java`、`vo/AdminComment*.java` |
-| 迁移/脚本 | `db/migration/V17__add_danmaku_report_moderation.sql`、`db/migration/V22__add_user_ban_and_admin_operation.sql`、`db/migration/V23__create_admin_comment_operation.sql`、`db/admin/grant-admin.sql`、`db/admin/grant-super-admin.sql` |
+| 数据 | `entity/VideoDanmakuReport.java`、`mapper/VideoDanmakuReportMapper.java`、`entity/UserAdminOperation.java`、`mapper/AdminDashboardMapper.java`、`mapper/AdminUserMapper.java`、`mapper/UserAdminOperationMapper.java`、`entity/AdminCommentOperation.java`、`mapper/AdminCommentMapper.java`、`mapper/AdminCommentOperationMapper.java`、`entity/VideoAdminOperation.java`、`mapper/AdminVideoMapper.java`、`mapper/VideoAdminOperationMapper.java` 及对应 XML |
+| DTO/VO | `dto/DanmakuReportQuery.java`、`dto/AdminDanmakuReportRow.java`、`dto/AdminDashboardStatisticsRow.java`、`dto/AdminRecentUserRow.java`、`dto/AdminRecentVideoRow.java`、`dto/ReviewDanmakuReportRequest.java`、`dto/AdminUserQuery.java`、`dto/BanUserRequest.java`、`dto/UnbanUserRequest.java`、`dto/AdminCommentQuery.java`、`dto/AdminCommentRow.java`、`dto/AdminCommentOperationRow.java`、`dto/AdminDeleteCommentRequest.java`、`dto/AdminVideoQuery.java`、`dto/AdminVideoRow.java`、`dto/AdminVideoDetailRow.java`、`dto/AdminVideoOperationRow.java`、`dto/TakedownVideoRequest.java`、`dto/RestoreVideoRequest.java`、`vo/AdminDanmakuReportVO.java`、`vo/AdminDashboardVO.java`、`vo/AdminAccountVO.java`、`vo/AdminUser*.java`、`vo/AdminComment*.java`、`vo/AdminVideoListVO.java`、`vo/AdminVideoDetailVO.java`、`vo/AdminVideoOperationVO.java` |
+| 迁移/脚本 | `db/migration/V17__add_danmaku_report_moderation.sql`、`db/migration/V22__add_user_ban_and_admin_operation.sql`、`db/migration/V23__create_admin_comment_operation.sql`、`db/migration/V24__add_video_admin_management.sql`、`db/admin/grant-admin.sql`、`db/admin/grant-super-admin.sql` |
 | 前端守卫 | `frontend/src/components/admin/AdminRouteGuard.tsx`、`SuperAdminRouteGuard.tsx` |
 | 前端布局 | `frontend/src/layouts/AdminLayout.tsx` |
-| 前端页面 | `frontend/src/pages/admin/AdminDashboardPage.tsx`、`AdminPlaceholderPage.tsx`、`AdminAdministratorsPage.tsx`、`AdminDanmakuReportsPage.tsx`、`AdminDanmakuReportDetailPage.tsx`、`AdminUsersPage.tsx`、`AdminUserDetailPage.tsx`、`AdminCommentsPage.tsx`、`AdminCommentDetailPage.tsx` |
-| 前端逻辑 | `frontend/src/lib/admin-role.ts`、`admin-nav.ts`、`admin-report-state.ts`、`admin-user-state.ts`、`admin-comment-state.ts`、`frontend/src/api/admin-dashboard.ts`、`frontend/src/api/admin-users.ts`、`frontend/src/api/admin-comments.ts` |
+| 前端页面 | `frontend/src/pages/admin/AdminDashboardPage.tsx`、`AdminPlaceholderPage.tsx`、`AdminAdministratorsPage.tsx`、`AdminDanmakuReportsPage.tsx`、`AdminDanmakuReportDetailPage.tsx`、`AdminUsersPage.tsx`、`AdminUserDetailPage.tsx`、`AdminCommentsPage.tsx`、`AdminCommentDetailPage.tsx`、`AdminVideosPage.tsx`、`AdminVideoDetailPage.tsx` |
+| 前端逻辑 | `frontend/src/lib/admin-role.ts`、`admin-nav.ts`、`admin-report-state.ts`、`admin-user-state.ts`、`admin-comment-state.ts`、`admin-video-state.ts`、`frontend/src/api/admin-dashboard.ts`、`frontend/src/api/admin-users.ts`、`frontend/src/api/admin-comments.ts`、`frontend/src/api/admin-videos.ts` |
 | 入口 | `frontend/src/layouts/RootLayout.tsx`、`frontend/src/router/index.tsx` |
 
 ## 9. 模块依赖
 
 - 依赖账号模块：用户身份、`app_user.role`、JWT 过滤器。
 - 依赖弹幕模块：举报对象 `video_danmaku_report` 与弹幕逻辑删除。
+- 依赖视频模块：`video.review_status`/`visibility_status` 与公开查询过滤（列表、搜索、详情、播放量、清晰度、UP 主投稿），下架后公开接口返回 404。
 - 不依赖通知模块；审核结果当前不发送通知。
 - 修改角色模型会影响所有 `/api/admin/**` 接口与前端管理入口。
 
@@ -217,7 +237,8 @@ sequenceDiagram
 - 只有 `USER` / `ADMIN` / `SUPER_ADMIN` 单值角色，无独立角色表、权限表、审计表。
 - 管理员与超级管理员需要运维分别执行 `grant-admin.sql` / `grant-super-admin.sql`，应用不自动执行，脚本不建号、不含密码。
 - 无可视化授权/撤销、无角色变更审计。
-- 管理后台已完成基础框架、用户管理、评论管理与弹幕管理；视频管理、举报全量管理与全站审计日志未实现。
+- 管理后台已完成基础框架、用户管理、评论管理、弹幕管理与视频管理；视频审核流转/申诉、举报全量管理与全站审计日志未实现。
+- 视频下架/恢复只切换可见状态，不提供审核流转、批量下架与定时恢复。
 - 用户管理当前仅支持永久封禁，无封禁期限、到期自动解封与封禁通知。
 - 用户管理操作记录表与评论操作记录表独立于全站审计系统，后续可迁移或扩展为统一审计。
 - 评论删除不提供恢复接口，删除后只保留操作记录。
@@ -232,5 +253,5 @@ sequenceDiagram
 - 修改审核状态枚举需同步 `DanmakuReportStatus`、数据库注释/数据迁移、前端展示与测试。
 - `APPROVED` 的删除逻辑与弹幕模块共享逻辑删除规范，修改时需同时检查 `VideoDanmakuMapper` 与弹幕查询。
 - 增加审核通知需要接入通知模块的事件发布。
-- 不要修改已应用的 `V17`/`V22`/`V23` 迁移；新增审核字段、用户管理字段、评论操作字段或角色扩展走 `V24+`。
+- 不要修改已应用的 `V17`/`V22`/`V23`/`V24` 迁移；新增审核字段、用户管理字段、评论操作字段、视频状态字段或角色扩展走 `V25+`。
 - 封禁状态与角色共用 `/api/admin/**` 鉴权边界；扩展为封禁期限时需同时调整 `JwtAuthenticationFilter`、`AdminUserMapper` 的条件更新与前端状态展示。
