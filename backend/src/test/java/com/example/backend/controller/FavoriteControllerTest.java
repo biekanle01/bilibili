@@ -21,6 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -40,7 +41,7 @@ class FavoriteControllerTest {
 
     @Test
     void getStatus_shouldReturnAnonymousFalse() throws Exception {
-        when(favoriteService.getStatus(1L, null)).thenReturn(new FavoriteStatusVO(false, 10L));
+        when(favoriteService.getStatus(1L, null)).thenReturn(new FavoriteStatusVO(false, 10L, null));
 
         mockMvc.perform(get("/api/videos/1/favorite"))
                 .andExpect(status().isOk())
@@ -53,7 +54,7 @@ class FavoriteControllerTest {
 
     @Test
     void getStatus_shouldUseAuthenticatedUserId() throws Exception {
-        when(favoriteService.getStatus(1L, 7L)).thenReturn(new FavoriteStatusVO(true, 10L));
+        when(favoriteService.getStatus(1L, 7L)).thenReturn(new FavoriteStatusVO(true, 10L, "5"));
 
         mockMvc.perform(get("/api/videos/1/favorite").principal(authenticated("7")))
                 .andExpect(status().isOk())
@@ -64,19 +65,56 @@ class FavoriteControllerTest {
 
     @Test
     void favoriteVideo_shouldUseAuthenticatedUserId() throws Exception {
-        when(favoriteService.favorite(1L, 7L)).thenReturn(new FavoriteStatusVO(true, 11L));
+        when(favoriteService.favorite(1L, 7L, null)).thenReturn(new FavoriteStatusVO(true, 11L, "5"));
 
         mockMvc.perform(post("/api/videos/1/favorite").principal(authenticated("7")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.favorited").value(true))
-                .andExpect(jsonPath("$.data.favoriteCount").value(11));
+                .andExpect(jsonPath("$.data.favoriteCount").value(11))
+                .andExpect(jsonPath("$.data.folderId").value("5"));
 
-        verify(favoriteService).favorite(1L, 7L);
+        verify(favoriteService).favorite(1L, 7L, null);
+    }
+
+    @Test
+    void favoriteVideo_shouldPassFolderId() throws Exception {
+        when(favoriteService.favorite(1L, 7L, 9L)).thenReturn(new FavoriteStatusVO(true, 11L, "9"));
+
+        mockMvc.perform(post("/api/videos/1/favorite?folderId=9").principal(authenticated("7")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.folderId").value("9"));
+
+        verify(favoriteService).favorite(1L, 7L, 9L);
+    }
+
+    @Test
+    void moveFavoriteVideo_shouldPassFolderId() throws Exception {
+        when(favoriteService.moveFavorite(1L, 7L, 9L))
+                .thenReturn(new FavoriteStatusVO(true, 11L, "9"));
+
+        mockMvc.perform(patch("/api/videos/1/favorite")
+                        .principal(authenticated("7"))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"folderId\":9}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.folderId").value("9"));
+
+        verify(favoriteService).moveFavorite(1L, 7L, 9L);
+    }
+
+    @Test
+    void moveFavoriteVideo_shouldRejectMissingFolderId() throws Exception {
+        mockMvc.perform(patch("/api/videos/1/favorite")
+                        .principal(authenticated("7"))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.getCode()));
     }
 
     @Test
     void unfavoriteVideo_shouldUseAuthenticatedUserId() throws Exception {
-        when(favoriteService.unfavorite(1L, 7L)).thenReturn(new FavoriteStatusVO(false, 10L));
+        when(favoriteService.unfavorite(1L, 7L)).thenReturn(new FavoriteStatusVO(false, 10L, null));
 
         mockMvc.perform(delete("/api/videos/1/favorite").principal(authenticated("7")))
                 .andExpect(status().isOk())
@@ -88,7 +126,7 @@ class FavoriteControllerTest {
 
     @Test
     void favoriteVideo_shouldReturn404WhenVideoMissing() throws Exception {
-        when(favoriteService.favorite(9L, 7L))
+        when(favoriteService.favorite(9L, 7L, null))
                 .thenThrow(new BusinessException(ErrorCode.NOT_FOUND, "视频不存在或已删除"));
 
         mockMvc.perform(post("/api/videos/9/favorite").principal(authenticated("7")))

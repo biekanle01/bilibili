@@ -7,6 +7,7 @@ import com.example.backend.common.VideoProcessingStatus;
 import com.example.backend.entity.Video;
 import com.example.backend.mapper.VideoFavoriteMapper;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.UserFavoriteFolderService;
 import com.example.backend.vo.FavoriteStatusVO;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.VideoListItemVO;
@@ -18,6 +19,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -29,13 +31,15 @@ class VideoFavoriteServiceImplTest {
 
     private VideoFavoriteMapper favoriteMapper;
     private VideoMapper videoMapper;
+    private UserFavoriteFolderService folderService;
     private VideoFavoriteServiceImpl favoriteService;
 
     @BeforeEach
     void setUp() {
         favoriteMapper = mock(VideoFavoriteMapper.class);
         videoMapper = mock(VideoMapper.class);
-        favoriteService = new VideoFavoriteServiceImpl(favoriteMapper, videoMapper);
+        folderService = mock(UserFavoriteFolderService.class);
+        favoriteService = new VideoFavoriteServiceImpl(favoriteMapper, videoMapper, folderService);
     }
 
     @Test
@@ -47,19 +51,21 @@ class VideoFavoriteServiceImplTest {
 
         assertThat(result.favorited()).isFalse();
         assertThat(result.favoriteCount()).isEqualTo(12L);
-        verify(favoriteMapper, never()).countActive(any(Long.class), any(Long.class));
+        assertThat(result.folderId()).isNull();
+        verify(favoriteMapper, never()).selectActiveFolderId(anyLong(), anyLong());
     }
 
     @Test
-    void getStatus_shouldReturnFavoritedForUser() {
+    void getStatus_shouldReturnFavoritedFolderForUser() {
         when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
-        when(favoriteMapper.countActive(7L, 1L)).thenReturn(1L);
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(5L);
         when(favoriteMapper.countByVideoId(1L)).thenReturn(12L);
 
         FavoriteStatusVO result = favoriteService.getStatus(1L, 7L);
 
         assertThat(result.favorited()).isTrue();
         assertThat(result.favoriteCount()).isEqualTo(12L);
+        assertThat(result.folderId()).isEqualTo("5");
     }
 
     @Test
@@ -73,36 +79,129 @@ class VideoFavoriteServiceImplTest {
     }
 
     @Test
-    void favorite_shouldUpsertAndReturnLatestCount() {
+    void favorite_shouldUseDefaultFolderWhenNotSpecified() {
         when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(null);
+        when(folderService.getDefaultFolderId(7L)).thenReturn(5L);
         when(favoriteMapper.countByVideoId(1L)).thenReturn(13L);
 
-        FavoriteStatusVO result = favoriteService.favorite(1L, 7L);
+        FavoriteStatusVO result = favoriteService.favorite(1L, 7L, null);
 
-        verify(favoriteMapper).upsertFavorite(7L, 1L);
+        verify(favoriteMapper).upsertFavorite(7L, 1L, 5L);
         assertThat(result.favorited()).isTrue();
         assertThat(result.favoriteCount()).isEqualTo(13L);
+        assertThat(result.folderId()).isEqualTo("5");
+    }
+
+    @Test
+    void favorite_shouldUseSpecifiedFolder() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(null);
+        when(folderService.requireOwnedFolderId(7L, 9L)).thenReturn(9L);
+        when(favoriteMapper.countByVideoId(1L)).thenReturn(13L);
+
+        FavoriteStatusVO result = favoriteService.favorite(1L, 7L, 9L);
+
+        verify(favoriteMapper).upsertFavorite(7L, 1L, 9L);
+        assertThat(result.folderId()).isEqualTo("9");
+    }
+
+    @Test
+    void favorite_withoutFolder_shouldKeepExistingFolder() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(9L);
+        when(favoriteMapper.countByVideoId(1L)).thenReturn(13L);
+
+        FavoriteStatusVO result = favoriteService.favorite(1L, 7L, null);
+
+        verify(favoriteMapper, never()).upsertFavorite(anyLong(), anyLong(), anyLong());
+        verify(folderService, never()).getDefaultFolderId(anyLong());
+        assertThat(result.folderId()).isEqualTo("9");
     }
 
     @Test
     void favorite_shouldBeIdempotentOnRepeatedCalls() {
         when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(null);
+        when(folderService.getDefaultFolderId(7L)).thenReturn(5L);
         when(favoriteMapper.countByVideoId(1L)).thenReturn(13L);
 
-        favoriteService.favorite(1L, 7L);
-        favoriteService.favorite(1L, 7L);
+        favoriteService.favorite(1L, 7L, null);
+        favoriteService.favorite(1L, 7L, null);
 
-        verify(favoriteMapper, times(2)).upsertFavorite(7L, 1L);
+        verify(favoriteMapper, times(2)).upsertFavorite(7L, 1L, 5L);
+    }
+
+    @Test
+    void favorite_shouldNotUpdateWhenAlreadyInTargetFolder() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(9L);
+        when(folderService.requireOwnedFolderId(7L, 9L)).thenReturn(9L);
+        when(favoriteMapper.countByVideoId(1L)).thenReturn(13L);
+
+        favoriteService.favorite(1L, 7L, 9L);
+
+        verify(favoriteMapper, never()).upsertFavorite(anyLong(), anyLong(), anyLong());
     }
 
     @Test
     void favorite_shouldRejectMissingVideo() {
         when(videoMapper.selectById(9L)).thenReturn(null);
 
-        BusinessException exception = exceptionOf(() -> favoriteService.favorite(9L, 7L));
+        BusinessException exception = exceptionOf(() -> favoriteService.favorite(9L, 7L, null));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
-        verify(favoriteMapper, never()).upsertFavorite(7L, 9L);
+        verify(favoriteMapper, never()).upsertFavorite(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    void moveFavorite_shouldChangeFolderWithoutChangingCount() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(5L);
+        when(folderService.requireOwnedFolderId(7L, 9L)).thenReturn(9L);
+        when(favoriteMapper.countByVideoId(1L)).thenReturn(13L);
+
+        FavoriteStatusVO result = favoriteService.moveFavorite(1L, 7L, 9L);
+
+        verify(favoriteMapper).updateFavoriteFolder(7L, 1L, 9L);
+        assertThat(result.favoriteCount()).isEqualTo(13L);
+        assertThat(result.folderId()).isEqualTo("9");
+    }
+
+    @Test
+    void moveFavorite_toSameFolder_shouldBeNoop() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(9L);
+        when(folderService.requireOwnedFolderId(7L, 9L)).thenReturn(9L);
+        when(favoriteMapper.countByVideoId(1L)).thenReturn(13L);
+
+        favoriteService.moveFavorite(1L, 7L, 9L);
+
+        verify(favoriteMapper, never()).updateFavoriteFolder(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    void moveFavorite_shouldRejectWhenNotFavorited() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(null);
+
+        BusinessException exception = exceptionOf(() -> favoriteService.moveFavorite(1L, 7L, 9L));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
+        verify(favoriteMapper, never()).updateFavoriteFolder(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    void moveFavorite_shouldRejectOtherUsersFolder() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        when(favoriteMapper.selectActiveFolderId(7L, 1L)).thenReturn(5L);
+        when(folderService.requireOwnedFolderId(7L, 9L))
+                .thenThrow(new BusinessException(ErrorCode.NOT_FOUND, "收藏夹不存在"));
+
+        BusinessException exception = exceptionOf(() -> favoriteService.moveFavorite(1L, 7L, 9L));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
+        verify(favoriteMapper, never()).updateFavoriteFolder(anyLong(), anyLong(), anyLong());
     }
 
     @Test
@@ -115,6 +214,7 @@ class VideoFavoriteServiceImplTest {
         verify(favoriteMapper).softDeleteFavorite(7L, 1L);
         assertThat(result.favorited()).isFalse();
         assertThat(result.favoriteCount()).isEqualTo(12L);
+        assertThat(result.folderId()).isNull();
     }
 
     @Test
@@ -139,10 +239,11 @@ class VideoFavoriteServiceImplTest {
     }
 
     @Test
-    void pageFavorites_shouldMapVideoRowsAndPagingInfo() {
+    void pageFavorites_shouldQueryDefaultFolder() {
         Page<Video> mockPage = new Page<>(2, 12, 25);
         mockPage.setRecords(List.of(video(3L, "视频三"), video(2L, "视频二")));
-        when(favoriteMapper.selectFavoriteVideos(any(), eq(7L))).thenReturn(mockPage);
+        when(folderService.getDefaultFolderId(7L)).thenReturn(5L);
+        when(favoriteMapper.selectFavoriteVideos(any(), eq(7L), eq(5L))).thenReturn(mockPage);
 
         PageResult<VideoListItemVO> result = favoriteService.pageFavorites(7L, 2, 12);
 
@@ -159,7 +260,8 @@ class VideoFavoriteServiceImplTest {
     void pageFavorites_shouldReturnEmptyPage() {
         Page<Video> mockPage = new Page<>(1, 12, 0);
         mockPage.setRecords(List.of());
-        when(favoriteMapper.selectFavoriteVideos(any(), eq(7L))).thenReturn(mockPage);
+        when(folderService.getDefaultFolderId(7L)).thenReturn(5L);
+        when(favoriteMapper.selectFavoriteVideos(any(), eq(7L), eq(5L))).thenReturn(mockPage);
 
         PageResult<VideoListItemVO> result = favoriteService.pageFavorites(7L, 1, 12);
 

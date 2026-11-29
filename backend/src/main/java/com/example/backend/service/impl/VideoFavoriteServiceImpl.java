@@ -8,6 +8,7 @@ import com.example.backend.entity.Video;
 import com.example.backend.entity.VideoFavorite;
 import com.example.backend.mapper.VideoFavoriteMapper;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.UserFavoriteFolderService;
 import com.example.backend.service.VideoFavoriteService;
 import com.example.backend.vo.FavoriteStatusVO;
 import com.example.backend.vo.PageResult;
@@ -32,24 +33,43 @@ import java.util.List;
 public class VideoFavoriteServiceImpl extends ServiceImpl<VideoFavoriteMapper, VideoFavorite> implements VideoFavoriteService {
 
     private static final String VIDEO_NOT_FOUND = "视频不存在或已删除";
+    private static final String FAVORITE_NOT_FOUND = "收藏记录不存在";
 
     private final VideoFavoriteMapper favoriteMapper;
 
     private final VideoMapper videoMapper;
 
+    private final UserFavoriteFolderService folderService;
+
     @Override
     public FavoriteStatusVO getStatus(long videoId, Long userId) {
         requireVideo(videoId);
-        boolean favorited = userId != null && favoriteMapper.countActive(userId, videoId) > 0;
-        return new FavoriteStatusVO(favorited, favoriteMapper.countByVideoId(videoId));
+        Long folderId = userId == null ? null : favoriteMapper.selectActiveFolderId(userId, videoId);
+        return new FavoriteStatusVO(
+                folderId != null,
+                favoriteMapper.countByVideoId(videoId),
+                folderId == null ? null : String.valueOf(folderId));
     }
 
     @Override
     @Transactional
-    public FavoriteStatusVO favorite(long videoId, long userId) {
+    public FavoriteStatusVO favorite(long videoId, long userId, Long folderId) {
         requireVideo(videoId);
-        favoriteMapper.upsertFavorite(userId, videoId);
-        return new FavoriteStatusVO(true, favoriteMapper.countByVideoId(videoId));
+        Long currentFolderId = favoriteMapper.selectActiveFolderId(userId, videoId);
+        long targetFolderId;
+        if (folderId == null) {
+            // 未指定收藏夹时保留已有收藏夹；首次收藏进入默认收藏夹。
+            targetFolderId = currentFolderId != null
+                    ? currentFolderId
+                    : folderService.getDefaultFolderId(userId);
+        } else {
+            targetFolderId = folderService.requireOwnedFolderId(userId, folderId);
+        }
+        if (currentFolderId == null || currentFolderId != targetFolderId) {
+            favoriteMapper.upsertFavorite(userId, videoId, targetFolderId);
+        }
+        return new FavoriteStatusVO(true, favoriteMapper.countByVideoId(videoId),
+                String.valueOf(targetFolderId));
     }
 
     @Override
@@ -57,12 +77,29 @@ public class VideoFavoriteServiceImpl extends ServiceImpl<VideoFavoriteMapper, V
     public FavoriteStatusVO unfavorite(long videoId, long userId) {
         requireVideo(videoId);
         favoriteMapper.softDeleteFavorite(userId, videoId);
-        return new FavoriteStatusVO(false, favoriteMapper.countByVideoId(videoId));
+        return new FavoriteStatusVO(false, favoriteMapper.countByVideoId(videoId), null);
+    }
+
+    @Override
+    @Transactional
+    public FavoriteStatusVO moveFavorite(long videoId, long userId, long folderId) {
+        requireVideo(videoId);
+        Long currentFolderId = favoriteMapper.selectActiveFolderId(userId, videoId);
+        if (currentFolderId == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, FAVORITE_NOT_FOUND);
+        }
+        long targetFolderId = folderService.requireOwnedFolderId(userId, folderId);
+        if (currentFolderId != targetFolderId) {
+            favoriteMapper.updateFavoriteFolder(userId, videoId, targetFolderId);
+        }
+        return new FavoriteStatusVO(true, favoriteMapper.countByVideoId(videoId),
+                String.valueOf(targetFolderId));
     }
 
     @Override
     public PageResult<VideoListItemVO> pageFavorites(long userId, int page, int size) {
-        Page<Video> result = favoriteMapper.selectFavoriteVideos(new Page<>(page, size), userId);
+        long folderId = folderService.getDefaultFolderId(userId);
+        Page<Video> result = favoriteMapper.selectFavoriteVideos(new Page<>(page, size), userId, folderId);
         List<VideoListItemVO> list = result.getRecords().stream()
                 .map(this::toListItem)
                 .toList();

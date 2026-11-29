@@ -4,6 +4,7 @@ export * from './category/category';
 export * from './comment/comment';
 export * from './danmaku/danmaku';
 export * from './favorite/favorite';
+export * from './favorite-folder/favorite-folder';
 export * from './follow/follow';
 export * from './history/history';
 export * from './like/like';

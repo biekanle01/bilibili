@@ -7,19 +7,22 @@
         <id column="id" property="id" />
         <result column="user_id" property="userId" />
         <result column="video_id" property="videoId" />
+        <result column="folder_id" property="folderId" />
         <result column="created_at" property="createdAt" />
         <result column="is_deleted" property="isDeleted" />
     </resultMap>
 
     <!-- 通用查询结果列 -->
     <sql id="Base_Column_List">
-        id, user_id, video_id, created_at, is_deleted
+        id, user_id, video_id, folder_id, created_at, is_deleted
     </sql>
 
     <insert id="upsertFavorite">
-        INSERT INTO video_favorite (user_id, video_id, created_at, is_deleted)
-        VALUES (#{userId}, #{videoId}, NOW(), 0)
-        ON DUPLICATE KEY UPDATE is_deleted = 0, created_at = NOW()
+        INSERT INTO video_favorite (user_id, video_id, folder_id, created_at, is_deleted)
+        VALUES (#{userId}, #{videoId}, #{folderId}, NOW(), 0)
+        ON DUPLICATE KEY UPDATE folder_id = #{folderId},
+                                is_deleted = 0,
+                                created_at = NOW()
     </insert>
 
     <update id="softDeleteFavorite">
@@ -37,13 +40,30 @@
           AND is_deleted = 0
     </select>
 
-    <select id="countActive" resultType="long">
-        SELECT COUNT(*)
+    <select id="selectActiveFolderId" resultType="java.lang.Long">
+        SELECT folder_id
         FROM video_favorite
         WHERE user_id = #{userId}
           AND video_id = #{videoId}
           AND is_deleted = 0
+        LIMIT 1
     </select>
+
+    <update id="updateFavoriteFolder">
+        UPDATE video_favorite
+        SET folder_id = #{folderId}
+        WHERE user_id = #{userId}
+          AND video_id = #{videoId}
+          AND is_deleted = 0
+    </update>
+
+    <update id="moveFavoritesToFolder">
+        UPDATE video_favorite
+        SET folder_id = #{toFolderId}
+        WHERE user_id = #{userId}
+          AND folder_id = #{fromFolderId}
+          AND is_deleted = 0
+    </update>
 
     <select id="selectFavoriteVideos" resultType="com.example.backend.entity.Video">
         SELECT v.id,
@@ -60,6 +80,7 @@
                  INNER JOIN video v ON v.id = f.video_id AND v.is_deleted = 0
                     AND v.processing_status = 'COMPLETED'
         WHERE f.user_id = #{userId}
+          AND f.folder_id = #{folderId}
           AND f.is_deleted = 0
         ORDER BY f.created_at DESC, f.id DESC
     </select>

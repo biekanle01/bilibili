@@ -43,10 +43,14 @@
 
 ### 3.3 收藏
 
-- `video_favorite` 以 `(user_id, video_id)` 唯一。
+- `video_favorite` 以 `(user_id, video_id)` 唯一，同一用户同一视频只有一条有效收藏关系。
+- F-21 起收藏记录带 `folder_id`，收藏/移动收藏夹只更新 `folder_id`，不改变 `favoriteCount`。
+- 每个用户一个默认收藏夹（`user_favorite_folder.is_default = 1`），新用户注册自动创建，历史用户由 `V18` 回填。
 - 收藏使用 upsert，重复收藏幂等；再次收藏刷新 `created_at`。
 - 取消收藏逻辑删除；`favoriteCount` 只统计未删除记录。
-- 我的收藏列表通过 `video_favorite` 与 `video` 单次 JOIN 分页，按收藏时间倒序，过滤已删除/不可见视频。
+- 收藏夹名称 1–20 码点，同一用户规范化后不重名；默认夹不可删除/重命名。
+- 删除普通收藏夹时，其中的有效收藏迁移到默认收藏夹后再删除收藏夹。
+- 我的收藏列表默认查询默认收藏夹；指定收藏夹走 `/api/users/me/favorite-folders/{folderId}/videos`，均通过 JOIN 分页并按收藏时间倒序。
 
 ### 3.4 关注
 
@@ -107,10 +111,14 @@ flowchart LR
 | GET | `/api/videos/{videoId}/like` | 公开（可选 JWT） | 点赞状态与数量 |
 | POST | `/api/videos/{videoId}/like` | JWT | 点赞 |
 | DELETE | `/api/videos/{videoId}/like` | JWT | 取消点赞 |
-| GET | `/api/videos/{videoId}/favorite` | 公开（可选 JWT） | 收藏状态与数量 |
-| POST | `/api/videos/{videoId}/favorite` | JWT | 收藏 |
+| GET | `/api/videos/{videoId}/favorite` | 公开（可选 JWT） | 收藏状态、数量与所在收藏夹 |
+| POST | `/api/videos/{videoId}/favorite?folderId=` | JWT | 收藏，缺省进入默认收藏夹 |
+| PATCH | `/api/videos/{videoId}/favorite` | JWT | 移动收藏到其他收藏夹 |
 | DELETE | `/api/videos/{videoId}/favorite` | JWT | 取消收藏 |
-| GET | `/api/users/me/favorites` | JWT | 我的收藏分页 |
+| GET | `/api/users/me/favorites` | JWT | 默认收藏夹分页 |
+| GET/POST | `/api/users/me/favorite-folders` | JWT | 收藏夹列表 / 创建 |
+| GET/PATCH/DELETE | `/api/users/me/favorite-folders/{folderId}` | JWT | 详情 / 重命名 / 删除并迁移 |
+| GET | `/api/users/me/favorite-folders/{folderId}/videos` | JWT | 收藏夹内视频分页 |
 | POST | `/api/users/{userId}/follow` | JWT | 关注 |
 | DELETE | `/api/users/{userId}/follow` | JWT | 取消关注 |
 | GET | `/api/users/me/following` | JWT | 我的关注 |
@@ -122,14 +130,14 @@ flowchart LR
 
 | 层 | 文件 |
 |---|---|
-| Controller | `backend/src/main/java/com/example/backend/controller/CommentController.java`、`LikeController.java`、`FavoriteController.java`、`UserFollowController.java` |
-| Service | `service/CommentService.java`、`VideoLikeService.java`、`VideoFavoriteService.java`、`UserFollowService.java` 及 `service/impl/` |
-| 数据 | `mapper/VideoCommentMapper.java`、`VideoLikeMapper.java`、`VideoFavoriteMapper.java`、`UserFollowMapper.java` 及 `resources/mapper/*.xml` |
+| Controller | `backend/src/main/java/com/example/backend/controller/CommentController.java`、`LikeController.java`、`FavoriteController.java`、`FavoriteFolderController.java`、`UserFollowController.java` |
+| Service | `service/CommentService.java`、`VideoLikeService.java`、`VideoFavoriteService.java`、`UserFavoriteFolderService.java`、`UserFollowService.java` 及 `service/impl/` |
+| 数据 | `mapper/VideoCommentMapper.java`、`VideoLikeMapper.java`、`VideoFavoriteMapper.java`、`UserFavoriteFolderMapper.java`、`UserFollowMapper.java` 及 `resources/mapper/*.xml` |
 | 通知触发 | `service/impl/CommentServiceImpl.java`、`VideoLikeServiceImpl.java`、`UserFollowServiceImpl.java` |
 | VO | `vo/CommentVO.java`、`LikeStatusVO.java`、`FavoriteStatusVO.java`、`UserSummaryVO.java` |
-| 前端组件 | `frontend/src/components/video/CommentSection.tsx`、`VideoLikeButton.tsx`、`VideoFavoriteButton.tsx`、`components/user/UserFollowButton.tsx` |
+| 前端组件 | `frontend/src/components/video/CommentSection.tsx`、`VideoLikeButton.tsx`、`VideoFavoriteButton.tsx`、`components/favorite/FavoriteFolderSidebar.tsx`、`FavoriteFolderFormDialog.tsx`、`components/user/UserFollowButton.tsx` |
 | 前端页面 | `frontend/src/pages/FavoritesPage.tsx`、`UserRelationsPage.tsx`、`SpacePage.tsx` |
-| 前端逻辑 | `frontend/src/lib/favorite-state.ts`、`user-follow-state.ts`、`auth-state.ts` |
+| 前端逻辑 | `frontend/src/lib/favorite-state.ts`、`favorite-folder.ts`、`user-follow-state.ts`、`auth-state.ts` |
 
 ## 9. 模块依赖
 
@@ -141,7 +149,7 @@ flowchart LR
 ## 10. 当前限制
 
 - 评论无楼中楼分页、评论点赞、@ 提及、图片/富文本、评论审核。
-- 点赞/收藏无用户列表、防刷、收藏夹分组。
+- 点赞/收藏无用户列表、防刷。
 - 关注无互关标记、关注推荐、粉丝分组、拉黑、隐私设置。
 - 计数为实时 COUNT，大 V/大数据量下存在性能压力。
 - 评论列表父评论昵称实时查询，父评论删除后展示兜底文案。

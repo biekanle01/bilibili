@@ -29,7 +29,8 @@
 | `app_user` | 用户账号、资料、角色 | `V4`（`V6`/`V14`/`V17` 扩展） |
 | `video_comment` | 视频评论与回复关系 | `V5`（`V16` 扩展 `parent_comment_id`） |
 | `video_like` | 视频点赞关系 | `V7` |
-| `video_favorite` | 视频收藏关系 | `V8` |
+| `video_favorite` | 视频收藏关系 | `V8`（`V18` 增加 `folder_id`） |
+| `user_favorite_folder` | 用户收藏夹分组 | `V18` |
 | `video_category` | 视频分类字典 | `V9` |
 | `video_upload_task` | 预签名上传任务 | `V10` |
 | `video_danmaku` | 弹幕 | `V12` |
@@ -139,11 +140,12 @@ erDiagram
 
 ### 4.5 `video_favorite`
 
-`id`、`user_id`、`video_id`、`created_at`（再次收藏刷新）、`is_deleted`。
+`id`、`user_id`、`video_id`、`folder_id`（所属收藏夹，`V18` 起非空）、`created_at`（再次收藏刷新）、`is_deleted`。
 
-- UNIQUE `uk_favorite_user_video(user_id, video_id)`
+- UNIQUE `uk_favorite_user_video(user_id, video_id)`：同一用户同一视频只有一条有效收藏关系，收藏总数与收藏夹无关。
 - INDEX `idx_favorite_user_list(user_id, is_deleted, created_at DESC, id DESC)`
 - INDEX `idx_favorite_video_count(video_id, is_deleted)`
+- INDEX `idx_favorite_folder_list(folder_id, is_deleted, created_at DESC, id DESC)`
 
 > `video_like` 唯一键视频在前，`video_favorite` 用户在前，列序差异由主要查询方向决定。
 
@@ -217,6 +219,16 @@ erDiagram
 
 当前没有通知删除 API，`is_deleted` 为后续扩展预留。
 
+### 4.13 `user_favorite_folder`
+
+`id`、`user_id`、`name VARCHAR(20)`、`name_normalized VARCHAR(20)`、`is_default TINYINT DEFAULT 0`、`created_at`、`updated_at`。
+
+- UNIQUE `uk_user_favorite_folder_name(user_id, name_normalized)`：同一用户收藏夹不重名。
+- INDEX `idx_user_favorite_folder_list(user_id, is_default DESC, created_at, id)`。
+- CHECK `chk_user_favorite_folder_default(is_default IN (0,1))`。
+- 每个用户一个默认收藏夹，名称固定「默认收藏夹」；默认夹不可删除、不可重命名。
+- `video_favorite.folder_id` 指向本表，删除普通收藏夹时其收藏迁移到默认收藏夹。
+
 ## 5. Flyway 迁移历史
 
 | 版本 | 文件 | 内容 |
@@ -238,11 +250,12 @@ erDiagram
 | `V15` | `add_video_management_index` | 我的投稿管理索引 |
 | `V16` | `create_user_notification_and_comment_reply` | `user_notification`、`video_comment.parent_comment_id` |
 | `V17` | `add_danmaku_report_moderation` | `app_user.role`、举报审核字段、`APPROVED` 注释、原因索引 |
+| `V18` | `create_user_favorite_folder` | `user_favorite_folder`、历史用户默认夹、`video_favorite.folder_id` 回填 |
 
 约束：
 
-- 已应用迁移不可修改；结构变更只能追加 `V18+`。
-- 含数据回填的迁移（`V6`/`V9`/`V11`/`V14`）重放依赖当时数据状态。
+- 已应用迁移不可修改；结构变更只能追加 `V19+`。
+- 含数据回填的迁移（`V6`/`V9`/`V11`/`V14`/`V18`）重放依赖当时数据状态。
 - 不要为了文档整理新增迁移。
 
 ## 6. 无外键下的一致性保证

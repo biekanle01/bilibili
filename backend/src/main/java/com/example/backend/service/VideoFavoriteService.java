@@ -24,9 +24,9 @@ public interface VideoFavoriteService extends IService<VideoFavorite> {
     FavoriteStatusVO getStatus(long videoId, Long userId);
 
     /**
-     * 收藏，重复调用幂等。
+     * 收藏，重复调用幂等；folderId 为空时进入默认收藏夹。
      */
-    FavoriteStatusVO favorite(long videoId, long userId);
+    FavoriteStatusVO favorite(long videoId, long userId, Long folderId);
 
     /**
      * 取消收藏，重复调用幂等。
@@ -34,7 +34,12 @@ public interface VideoFavoriteService extends IService<VideoFavorite> {
     FavoriteStatusVO unfavorite(long videoId, long userId);
 
     /**
-     * 分页查询当前用户收藏的有效视频，按收藏时间倒序。
+     * 将已有收藏移动到目标收藏夹，不改变视频收藏总数。
+     */
+    FavoriteStatusVO moveFavorite(long videoId, long userId, long folderId);
+
+    /**
+     * 分页查询当前用户默认收藏夹内的有效视频，按收藏时间倒序。
      */
     PageResult<VideoListItemVO> pageFavorites(long userId, int page, int size);
 }

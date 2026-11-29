@@ -1,6 +1,7 @@
 package com.example.backend.controller;
 
 import com.example.backend.common.ApiResponse;
+import com.example.backend.dto.MoveFavoriteRequest;
 import com.example.backend.dto.VideoPageQuery;
 import com.example.backend.service.VideoFavoriteService;
 import com.example.backend.vo.FavoriteStatusVO;
@@ -19,8 +20,11 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -43,12 +47,26 @@ public class FavoriteController {
     }
 
     @PostMapping("/api/videos/{videoId}/favorite")
-    @Operation(operationId = "favoriteVideo", summary = "收藏视频")
+    @Operation(operationId = "favoriteVideo", summary = "收藏视频，可指定收藏夹")
     @SecurityRequirement(name = "bearerAuth")
     public ApiResponse<FavoriteStatusVO> favoriteVideo(
             @PathVariable @Positive(message = "videoId 必须为正整数") long videoId,
+            @RequestParam(value = "folderId", required = false)
+            @Positive(message = "folderId 必须为正整数") Long folderId,
             Authentication authentication) {
-        return ApiResponse.ok(favoriteService.favorite(videoId, currentUserId(authentication)));
+        return ApiResponse.ok(favoriteService.favorite(videoId,
+                currentUserId(authentication), folderId));
+    }
+
+    @PatchMapping("/api/videos/{videoId}/favorite")
+    @Operation(operationId = "moveFavoriteVideo", summary = "移动收藏到其他收藏夹")
+    @SecurityRequirement(name = "bearerAuth")
+    public ApiResponse<FavoriteStatusVO> moveFavoriteVideo(
+            @PathVariable @Positive(message = "videoId 必须为正整数") long videoId,
+            @Valid @RequestBody MoveFavoriteRequest request,
+            Authentication authentication) {
+        return ApiResponse.ok(favoriteService.moveFavorite(videoId,
+                currentUserId(authentication), request.folderId()));
     }
 
     @DeleteMapping("/api/videos/{videoId}/favorite")

@@ -9,6 +9,7 @@ import com.example.backend.entity.User;
 import com.example.backend.mapper.UserMapper;
 import com.example.backend.security.JwtProperties;
 import com.example.backend.security.JwtService;
+import com.example.backend.service.UserFavoriteFolderService;
 import com.example.backend.vo.AuthTokenVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,7 @@ class AuthServiceImplTest {
     private BCryptPasswordEncoder passwordEncoder;
     private JwtService jwtService;
     private JwtProperties jwtProperties;
+    private UserFavoriteFolderService favoriteFolderService;
     private AuthServiceImpl authService;
 
     @BeforeEach
@@ -47,8 +49,9 @@ class AuthServiceImplTest {
         jwtProperties.setIssuer("bilibili-backend");
         jwtProperties.setExpireSeconds(86400);
         jwtService = new JwtService(jwtProperties);
+        favoriteFolderService = mock(UserFavoriteFolderService.class);
         authService = new AuthServiceImpl(userMapper, passwordEncoder, jwtService, jwtProperties,
-                new SensitiveWordChecker());
+                new SensitiveWordChecker(), favoriteFolderService);
     }
 
     @Test
@@ -81,6 +84,7 @@ class AuthServiceImplTest {
         assertThat(result.user().id()).isEqualTo("7");
         assertThat(saved.getRole()).isEqualTo("USER");
         assertThat(result.user().role()).isEqualTo("USER");
+        verify(favoriteFolderService).ensureDefaultFolder(7L);
     }
 
     @Test

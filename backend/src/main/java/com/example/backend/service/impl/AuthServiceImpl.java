@@ -13,6 +13,7 @@ import com.example.backend.mapper.UserMapper;
 import com.example.backend.security.JwtProperties;
 import com.example.backend.security.JwtService;
 import com.example.backend.service.AuthService;
+import com.example.backend.service.UserFavoriteFolderService;
 import com.example.backend.vo.AuthTokenVO;
 import com.example.backend.vo.UserVO;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final SensitiveWordChecker sensitiveWordChecker;
+    private final UserFavoriteFolderService favoriteFolderService;
 
     @Override
     @Transactional
@@ -85,6 +87,8 @@ public class AuthServiceImpl implements AuthService {
             }
             throw new BusinessException(ErrorCode.CONFLICT, USERNAME_EXISTS);
         }
+
+        favoriteFolderService.ensureDefaultFolder(user.getId());
 
         User saved = userMapper.selectById(user.getId());
         return buildAuth(saved == null ? user : saved);

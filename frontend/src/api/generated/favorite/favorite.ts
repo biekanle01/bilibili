@@ -26,7 +26,9 @@ import type {
 
 import type {
   FavoriteStatusVO,
+  FavoriteVideoParams,
   ListMyFavoritesParams,
+  MoveFavoriteRequest,
   PageResultVideoListItemVO
 } from '../model';
 
@@ -145,16 +147,18 @@ export function useGetVideoFavoriteStatus<TData = Awaited<ReturnType<typeof getV
 
 
 /**
- * @summary 收藏视频
+ * @summary 收藏视频，可指定收藏夹
  */
 export const favoriteVideo = (
     videoId: number,
+    params?: FavoriteVideoParams,
  options?: SecondParameter<typeof apiMutator>,signal?: AbortSignal
 ) => {
 
 
       return apiMutator<FavoriteStatusVO>(
-      {url: `/videos/${videoId}/favorite`, method: 'POST', signal
+      {url: `/videos/${videoId}/favorite`, method: 'POST',
+        params, signal
     },
       options);
     }
@@ -179,9 +183,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof favoriteVideo>>, FavoriteVideoMutationVariables> = (props) => {
-          const {videoId} = props ?? {};
+          const {videoId,params} = props ?? {};
 
-          return  favoriteVideo(videoId,requestOptions)
+          return  favoriteVideo(videoId,params,requestOptions)
         }
 
 
@@ -194,9 +198,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type FavoriteVideoMutationResult = NonNullable<Awaited<ReturnType<typeof favoriteVideo>>>
 
     export type FavoriteVideoMutationError = unknown
-    export type FavoriteVideoMutationVariables = {videoId: number}
+    export type FavoriteVideoMutationVariables = {videoId: number;params?: FavoriteVideoParams}
 
-    /** @summary 收藏视频 */
+    /** @summary 收藏视频，可指定收藏夹 */
 export const useFavoriteVideo = <TError = unknown,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof favoriteVideo>>, TError,FavoriteVideoMutationVariables, TContext>, request?: SecondParameter<typeof apiMutator>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -269,6 +273,72 @@ export const useUnfavoriteVideo = <TError = unknown,
         TContext
       > => {
       return useMutation(getUnfavoriteVideoMutationOptions(options), queryClient);
+    }
+    /**
+ * @summary 移动收藏到其他收藏夹
+ */
+export const moveFavoriteVideo = (
+    videoId: number,
+    moveFavoriteRequest: MoveFavoriteRequest,
+ options?: SecondParameter<typeof apiMutator>,signal?: AbortSignal
+) => {
+
+
+      return apiMutator<FavoriteStatusVO>(
+      {url: `/videos/${videoId}/favorite`, method: 'PATCH',
+      headers: {'Content-Type': 'application/json', },
+      data: moveFavoriteRequest, signal
+    },
+      options);
+    }
+
+
+
+
+export const getMoveFavoriteVideoMutationKey = () => ['moveFavoriteVideo'] as const;
+
+export const getMoveFavoriteVideoMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveFavoriteVideo>>, TError,MoveFavoriteVideoMutationVariables, TContext>, request?: SecondParameter<typeof apiMutator>}
+): UseMutationOptions<Awaited<ReturnType<typeof moveFavoriteVideo>>, TError,MoveFavoriteVideoMutationVariables, TContext> => {
+
+const mutationKey = getMoveFavoriteVideoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof moveFavoriteVideo>>, MoveFavoriteVideoMutationVariables> = (props) => {
+          const {videoId,data} = props ?? {};
+
+          return  moveFavoriteVideo(videoId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MoveFavoriteVideoMutationResult = NonNullable<Awaited<ReturnType<typeof moveFavoriteVideo>>>
+    export type MoveFavoriteVideoMutationBody = MoveFavoriteRequest
+    export type MoveFavoriteVideoMutationError = unknown
+    export type MoveFavoriteVideoMutationVariables = {videoId: number;data: MoveFavoriteRequest}
+
+    /** @summary 移动收藏到其他收藏夹 */
+export const useMoveFavoriteVideo = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveFavoriteVideo>>, TError,MoveFavoriteVideoMutationVariables, TContext>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof moveFavoriteVideo>>,
+        TError,
+        MoveFavoriteVideoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMoveFavoriteVideoMutationOptions(options), queryClient);
     }
     /**
  * @summary 分页查询我的收藏

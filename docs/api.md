@@ -134,17 +134,22 @@ Controller：`controller/CommentController.java`
 
 ### 3.5 点赞与收藏
 
-Controller：`controller/LikeController.java`、`controller/FavoriteController.java`
+Controller：`controller/LikeController.java`、`controller/FavoriteController.java`、`controller/FavoriteFolderController.java`
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | GET | `/api/videos/{videoId}/like` | 公开（可选 JWT） | `{liked,likeCount}`；匿名时 `liked=false` |
 | POST | `/api/videos/{videoId}/like` | JWT | 点赞，幂等 |
 | DELETE | `/api/videos/{videoId}/like` | JWT | 取消点赞 |
-| GET | `/api/videos/{videoId}/favorite` | 公开（可选 JWT） | `{favorited,favoriteCount}` |
-| POST | `/api/videos/{videoId}/favorite` | JWT | 收藏，幂等 |
+| GET | `/api/videos/{videoId}/favorite` | 公开（可选 JWT） | `{favorited,favoriteCount,folderId}` |
+| POST | `/api/videos/{videoId}/favorite?folderId=` | JWT | 收藏，幂等；缺省进入默认收藏夹 |
+| PATCH | `/api/videos/{videoId}/favorite` | JWT | body `{folderId}`，移动收藏夹 |
 | DELETE | `/api/videos/{videoId}/favorite` | JWT | 取消收藏 |
-| GET | `/api/users/me/favorites` | JWT | 我的收藏分页 |
+| GET | `/api/users/me/favorites` | JWT | 默认收藏夹分页 |
+| GET | `/api/users/me/favorite-folders` | JWT | 收藏夹列表（含视频数量） |
+| POST | `/api/users/me/favorite-folders` | JWT | 创建收藏夹，body `{name}` |
+| GET/PATCH/DELETE | `/api/users/me/favorite-folders/{folderId}` | JWT | 详情、重命名、删除（收藏迁移到默认夹） |
+| GET | `/api/users/me/favorite-folders/{folderId}/videos` | JWT | 收藏夹内视频分页 |
 
 ### 3.6 视频上传
 

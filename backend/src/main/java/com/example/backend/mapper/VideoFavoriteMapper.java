@@ -17,9 +17,11 @@ import org.apache.ibatis.annotations.Param;
 public interface VideoFavoriteMapper extends BaseMapper<VideoFavorite> {
 
     /**
-     * 幂等收藏：不存在则插入，已取消则恢复并刷新收藏时间。
+     * 幂等收藏：不存在则插入，已取消则恢复；显式指定收藏夹时同步更新 folder_id。
      */
-    int upsertFavorite(@Param("userId") long userId, @Param("videoId") long videoId);
+    int upsertFavorite(@Param("userId") long userId,
+                       @Param("videoId") long videoId,
+                       @Param("folderId") long folderId);
 
     /**
      * 幂等取消收藏：只更新已收藏的记录。
@@ -27,17 +29,33 @@ public interface VideoFavoriteMapper extends BaseMapper<VideoFavorite> {
     int softDeleteFavorite(@Param("userId") long userId, @Param("videoId") long videoId);
 
     /**
-     * 统计视频的有效收藏数。
+     * 统计视频的有效收藏数，与收藏夹无关。
      */
     long countByVideoId(@Param("videoId") long videoId);
 
     /**
-     * 判断用户是否已收藏该视频。
+     * 查询用户有效收藏记录所在收藏夹；未收藏返回 null。
      */
-    long countActive(@Param("userId") long userId, @Param("videoId") long videoId);
+    Long selectActiveFolderId(@Param("userId") long userId, @Param("videoId") long videoId);
 
     /**
-     * 分页查询用户收藏的有效视频，按收藏时间倒序，避免 N+1。
+     * 将有效收藏记录移动到目标收藏夹。
      */
-    Page<Video> selectFavoriteVideos(Page<Video> page, @Param("userId") long userId);
+    int updateFavoriteFolder(@Param("userId") long userId,
+                             @Param("videoId") long videoId,
+                             @Param("folderId") long folderId);
+
+    /**
+     * 删除收藏夹前，将该收藏夹内的有效收藏迁移到默认收藏夹。
+     */
+    int moveFavoritesToFolder(@Param("userId") long userId,
+                              @Param("fromFolderId") long fromFolderId,
+                              @Param("toFolderId") long toFolderId);
+
+    /**
+     * 分页查询指定收藏夹内的有效视频，按收藏时间倒序，避免 N+1。
+     */
+    Page<Video> selectFavoriteVideos(Page<Video> page,
+                                     @Param("userId") long userId,
+                                     @Param("folderId") long folderId);
 }

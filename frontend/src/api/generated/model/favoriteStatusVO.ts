@@ -9,4 +9,9 @@
 export interface FavoriteStatusVO {
   favorited?: boolean;
   favoriteCount?: number;
+  /**
+     * 当前用户收藏该视频所在的收藏夹 ID；未收藏为 null
+     * @nullable
+     */
+  folderId?: string | null;
 }

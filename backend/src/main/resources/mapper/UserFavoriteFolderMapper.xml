@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.UserFavoriteFolderMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.example.backend.entity.UserFavoriteFolder">
+        <id column="id" property="id" />
+        <result column="user_id" property="userId" />
+        <result column="name" property="name" />
+        <result column="name_normalized" property="nameNormalized" />
+        <result column="is_default" property="isDefault" />
+        <result column="created_at" property="createdAt" />
+        <result column="updated_at" property="updatedAt" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, user_id, name, name_normalized, is_default, created_at, updated_at
+    </sql>
+
+    <insert id="insertDefaultIgnore">
+        INSERT IGNORE INTO user_favorite_folder (user_id, name, name_normalized, is_default)
+        VALUES (#{userId}, #{name}, #{nameNormalized}, 1)
+    </insert>
+
+    <select id="selectFoldersWithCount" resultType="com.example.backend.dto.FavoriteFolderCountRow">
+        SELECT f.id,
+               f.user_id,
+               f.name,
+               f.is_default,
+               f.created_at,
+               f.updated_at,
+               COUNT(v.id) AS video_count
+        FROM user_favorite_folder f
+                 LEFT JOIN video_favorite vf
+                           ON vf.folder_id = f.id AND vf.is_deleted = 0
+                 LEFT JOIN video v
+                           ON v.id = vf.video_id AND v.is_deleted = 0
+                               AND v.processing_status = 'COMPLETED'
+        WHERE f.user_id = #{userId}
+        GROUP BY f.id, f.user_id, f.name, f.is_default, f.created_at, f.updated_at
+        ORDER BY f.is_default DESC, f.created_at ASC, f.id ASC
+    </select>
+
+    <select id="countVisibleVideos" resultType="long">
+        SELECT COUNT(v.id)
+        FROM video_favorite vf
+                 INNER JOIN video v
+                            ON v.id = vf.video_id AND v.is_deleted = 0
+                                AND v.processing_status = 'COMPLETED'
+        WHERE vf.folder_id = #{folderId}
+          AND vf.user_id = #{userId}
+          AND vf.is_deleted = 0
+    </select>
+
+</mapper>
