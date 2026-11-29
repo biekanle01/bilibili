@@ -39,6 +39,7 @@
 | F-22 | 评论 @ 用户 | 已完成 | 评论输入 @ 搜索用户、多用户提及、提及关系表与后端校验、评论提及通知、评论编辑更新提及、列表 @ 用户可点击跳转 |
 | F-23 | 视频封面自定义与替换 | 已完成 | 投稿时上传/预览/替换自定义封面、已投稿视频更换封面、从视频截取指定时间点画面、自动封面与自定义封面优先级、旧封面安全清理、全站封面缓存刷新 |
 | F-24 | 用户拉黑与屏蔽 | 已完成 | 拉黑/解除拉黑、屏蔽/取消屏蔽、我的黑名单与我的屏蔽列表、拉黑限制关注/评论/弹幕/通知、屏蔽过滤视频/评论/弹幕、独立状态与二次确认 |
+| F-25 | 通知实时推送（SSE） | 已完成 | 登录用户 SSE 长连接、JWT 换一次性票据认证、多标签页连接、心跳与失效清理、新通知与未读数量实时推送、断线重连与 REST 补齐、通知列表去重，无新增数据库迁移 |
 
 ---
 
@@ -755,7 +756,7 @@ npm run api:generate
 
 ### 23.7 已知限制
 
-- 轮询实现，无 WebSocket/SSE，未读最多延迟 60 秒。
+- 轮询与实时推送并存：F-25 增加 SSE 实时通道；SSE 不可用时前端仍保留 60 秒轮询兜底，未读数以服务端查询为准。
 - 无通知删除、分类筛选、免打扰与消息偏好设置。
 - 评论回复为平铺列表展示，不做楼栋分页；父评论昵称为实时查询，父评论删除后回退“已注销用户”。
 - 关联对象删除后不级联清理历史通知。
@@ -1091,7 +1092,61 @@ npm run api:generate
 - 全量 `mvn test` 473 用例通过；`npm run test` 32 个文件/251 用例通过；`npm run build` 通过；`npm run lint` 0 error（仅存量 warning）。
 - 未执行浏览器 UI 自动化，前端页面由手动验收。
 
-## 31. 已知限制与后续可扩展
+## 31. 通知实时推送（F-25）
+
+### 31.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| POST | `/api/notifications/stream-ticket` | Bearer JWT | 为当前登录用户签发一次性 SSE 票据，返回 `{ "ticket": "...", "expiresInSeconds": 60 }` |
+| GET | `/api/notifications/stream?ticket=...` | 一次性票据 | 建立 `text/event-stream` 长连接；票据绑定签发时的 JWT 用户，URL 不接收 userId |
+
+现有通知 REST 接口（分页、未读数、单条已读、全部已读）保持不变，SSE 只负责实时推送。
+
+### 31.2 认证与连接管理
+
+- 浏览器 `EventSource` 无法设置 `Authorization` 头，因此采用「JWT 换一次性票据」：票据由已认证请求签发，绑定当前用户 ID，单次使用，默认 60 秒有效；不把长期 JWT 放入 URL。
+- 客户端无法通过 URL 指定 userId，只能接收票据所属用户的通知；票据无效、过期或复用时返回 401 / `40101`。
+- 同一用户允许多个连接（多标签页/多客户端），默认上限 10；超过上限返回 429 / `42901`。
+- 连接超时默认 30 分钟，服务端每 25 秒发送 `heartbeat`；`onCompletion` / `onTimeout` / `onError` 与心跳发送失败都会移除连接并清理空用户分组。
+- 推送在独立单线程执行器中完成，不阻塞通知创建、标记已读等业务请求；单个连接发送失败不影响其他连接与其他用户。
+
+### 31.3 事件类型
+
+| 事件 | 数据 | 说明 |
+|---|---|---|
+| `connected` | `{ "connected": true }` | 连接建立确认 |
+| `notification` | `NotificationVO` | 新通知，复用现有通知展示结构（ID、类型、关联对象、触发者公开资料、内容摘要、创建时间、已读状态） |
+| `unread-count` | `{ "unreadCount": number }` | 最新未读数量，始终来自数据库真实统计 |
+| `heartbeat` | `{ "timestamp": number }` | 连接心跳 |
+
+### 31.4 数据一致性与断线恢复
+
+- 通知先持久化成功，事务提交后由 `@TransactionalEventListener(AFTER_COMMIT)` 触发 SSE 推送；推送异常只记录日志，不影响通知落库与主流程。
+- 用户离线时不建立连接，通知仍正常保存；上线后通过现有 REST 分页接口补齐。
+- 未读数量在创建、单条已读、全部已读后按数据库重新统计并推送，不做客户端累加。
+- 前端全局 `NotificationRealtimeProvider` 在登录后建立唯一连接，退出登录或切换账号时关闭旧连接并建立新连接；页面组件卸载不会关闭全局连接。
+- 断线重连使用指数退避（1 秒起、最大 30 秒），并监听网络恢复与页面可见性；心跳超过 60 秒未更新也主动重连。
+- 重连成功后重新拉取未读数量，并刷新当前活动的通知列表以补齐断线期间遗漏的通知；实时插入按通知 ID 去重，仅更新第一页缓存，避免重复展示与分页错位。
+
+### 31.5 关键文件
+
+| 层 | 文件 |
+|---|---|
+| 控制器 | `controller/NotificationSseController.java` |
+| 连接与票据 | `realtime/NotificationSseService.java`、`realtime/NotificationSseTicketService.java` |
+| 事件与监听 | `realtime/NotificationRealtimeEvent.java`、`realtime/NotificationSseListener.java` |
+| 配置 | `config/NotificationSseProperties.java`、`config/NotificationSseConfig.java`、`application.yaml` |
+| 服务集成 | `service/impl/NotificationServiceImpl.java`、`mapper/UserNotificationMapper.java`、`resources/mapper/UserNotificationMapper.xml` |
+| 前端 | `contexts/NotificationRealtimeProvider.tsx`、`lib/notification-stream.ts`、`lib/notification-state.ts`、`main.tsx` |
+
+### 31.6 测试证据
+
+- 后端新增 `NotificationSseServiceTest`、`NotificationSseTicketServiceTest`、`NotificationSseListenerTest`、`NotificationSseControllerTest`，并扩展 `NotificationServiceImplTest`；全量 `mvn test` 487 用例通过。
+- 前端扩展 `notification-state.test.ts` 覆盖实时插入、去重与非第一页保护；`npm run test` 32 个文件 / 255 用例通过，`npm run build` 通过。
+- 本功能不新增 Flyway 迁移，复用 F-17 的 `user_notification` 表；未执行浏览器 UI 自动化，页面由手动验收。
+
+## 32. 已知限制与后续可扩展
 
 
 已明确不做：
@@ -1113,4 +1168,4 @@ npm run api:generate
 - 观看历史批量选择删除、历史搜索、观看统计图表、推荐算法、多设备实时同步、未登录历史迁移、复杂观看时长统计。
 - 互关标记、关注推荐、粉丝分组、关注/粉丝管理后台。
 
-后续候选功能（未实现）：HLS/多清晰度、封面编辑、全文检索、通知实时推送与免打扰设置、完整运营后台（用户管理/弹幕全局检索）。
+后续候选功能（未实现）：HLS/多清晰度、封面编辑、全文检索、通知免打扰与消息偏好设置、完整运营后台（用户管理/弹幕全局检索）。

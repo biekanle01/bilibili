@@ -48,6 +48,12 @@ app:
   profile:
     avatar:
       max-size-bytes: ${PROFILE_AVATAR_MAX_SIZE_BYTES:5242880}
+  notification:
+    sse:
+      timeout-ms: ${NOTIFICATION_SSE_TIMEOUT_MS:1800000}
+      heartbeat-interval-ms: ${NOTIFICATION_SSE_HEARTBEAT_INTERVAL_MS:25000}
+      ticket-ttl-seconds: ${NOTIFICATION_SSE_TICKET_TTL_SECONDS:60}
+      max-connections-per-user: ${NOTIFICATION_SSE_MAX_CONNECTIONS_PER_USER:10}
   video:
     cover:
       max-size-bytes: ${VIDEO_COVER_MAX_SIZE_BYTES:5242880}

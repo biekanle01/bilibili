@@ -35,6 +35,24 @@
         ORDER BY n.created_at DESC, n.id DESC
     </select>
 
+    <select id="selectRowById" resultMap="NotificationRowMap">
+        SELECT n.id,
+               n.sender_id,
+               u.nickname      AS sender_nickname,
+               u.avatar_url    AS sender_avatar_url,
+               n.type,
+               n.target_type,
+               n.target_id,
+               n.video_id,
+               n.content,
+               n.is_read,
+               n.created_at
+        FROM user_notification n
+                 LEFT JOIN app_user u ON u.id = n.sender_id AND u.is_deleted = 0
+        WHERE n.id = #{id}
+          AND n.is_deleted = 0
+    </select>
+
     <select id="countUnread" resultType="long">
         SELECT COUNT(*)
         FROM user_notification

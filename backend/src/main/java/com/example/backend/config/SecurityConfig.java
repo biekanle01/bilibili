@@ -63,6 +63,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/video-categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users/*/space", "/api/users/*/videos").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/videos/*/play").permitAll()
+                        // SSE 使用一次性票据在服务端校验用户，浏览器 EventSource 无法携带 Authorization 头
+                        .requestMatchers(HttpMethod.GET, "/api/notifications/stream").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error")
                         .permitAll()
                         .anyRequest().authenticated())
