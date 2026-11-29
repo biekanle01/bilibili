@@ -23,3 +23,8 @@ frontend/README.md
 
 # 本地媒体素材
 assets/
+
+# 本地工具与编辑器配置（不纳入版本管理）
+.vscode/
+.agent/
+.agents/
