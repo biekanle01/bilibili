@@ -34,13 +34,20 @@
                status,
                created_at,
                is_deleted
-        FROM video_danmaku
-        WHERE video_id = #{videoId}
-          AND status = 'NORMAL'
-          AND is_deleted = 0
-          AND time_offset_ms &gt;= #{fromMs}
-          AND time_offset_ms &lt; #{toMs}
-        ORDER BY time_offset_ms ASC, id ASC
+        FROM video_danmaku d
+        WHERE d.video_id = #{videoId}
+          AND d.status = 'NORMAL'
+          AND d.is_deleted = 0
+          AND d.time_offset_ms &gt;= #{fromMs}
+          AND d.time_offset_ms &lt; #{toMs}
+        <if test="viewerId != null">
+            AND NOT EXISTS (SELECT 1
+                            FROM user_mute m
+                            WHERE m.muter_id = #{viewerId}
+                              AND m.muted_id = d.user_id
+                              AND m.is_deleted = 0)
+        </if>
+        ORDER BY d.time_offset_ms ASC, d.id ASC
         LIMIT #{limit}
     </select>
 

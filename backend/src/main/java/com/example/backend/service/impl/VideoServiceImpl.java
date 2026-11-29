@@ -36,7 +36,7 @@ public class VideoServiceImpl implements VideoService {
     private final VideoCategoryMapper categoryMapper;
 
     @Override
-    public PageResult<VideoListItemVO> pageVideos(VideoPageQuery query) {
+    public PageResult<VideoListItemVO> pageVideos(VideoPageQuery query, Long viewerId) {
         Long categoryId = query.getCategoryId();
         if (categoryId != null && categoryMapper.selectById(categoryId) == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, CATEGORY_NOT_FOUND);
@@ -46,7 +46,7 @@ public class VideoServiceImpl implements VideoService {
         String sort = normalizeSort(query.normalizedSort());
 
         Page<Video> result = videoMapper.searchVideos(
-                new Page<>(query.getPage(), query.getSize()), escapedKeyword, categoryId, sort);
+                new Page<>(query.getPage(), query.getSize()), escapedKeyword, categoryId, sort, viewerId);
         List<VideoListItemVO> list = result.getRecords().stream()
                 .map(this::toListItem)
                 .toList();

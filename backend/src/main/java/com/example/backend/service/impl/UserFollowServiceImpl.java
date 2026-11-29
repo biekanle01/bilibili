@@ -12,6 +12,7 @@ import com.example.backend.event.NotificationCreateEvent;
 import com.example.backend.event.NotificationPublisher;
 import com.example.backend.mapper.UserFollowMapper;
 import com.example.backend.mapper.UserMapper;
+import com.example.backend.service.UserBlockService;
 import com.example.backend.service.UserFollowService;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.UserSummaryVO;
@@ -40,6 +41,7 @@ public class UserFollowServiceImpl extends ServiceImpl<UserFollowMapper, UserFol
     private final UserFollowMapper followMapper;
     private final UserMapper userMapper;
     private final NotificationPublisher notificationPublisher;
+    private final UserBlockService userBlockService;
 
     @Override
     @Transactional
@@ -49,6 +51,9 @@ public class UserFollowServiceImpl extends ServiceImpl<UserFollowMapper, UserFol
         }
         if (userMapper.selectById(targetUserId) == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, USER_NOT_FOUND);
+        }
+        if (userBlockService.hasBlockRelation(currentUserId, targetUserId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "存在拉黑关系，无法关注");
         }
         boolean alreadyFollowing = followMapper.countActive(currentUserId, targetUserId) > 0;
         // 唯一索引 + upsert 保证并发重复关注不会产生重复记录。
@@ -76,6 +81,9 @@ public class UserFollowServiceImpl extends ServiceImpl<UserFollowMapper, UserFol
 
     @Override
     public boolean isFollowing(long followerId, long followingId) {
+        if (userBlockService.hasBlockRelation(followerId, followingId)) {
+            return false;
+        }
         return followMapper.countActive(followerId, followingId) > 0;
     }
 

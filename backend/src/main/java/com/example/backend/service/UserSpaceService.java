@@ -18,6 +18,8 @@ public interface UserSpaceService {
 
     /**
      * 分页查询用户已发布的公开视频，按发布时间倒序。
+     *
+     * @param viewerId 当前访问者 ID，匿名访问传 null；访问者已屏蔽该用户时返回空列表
      */
-    PageResult<VideoListItemVO> pageUserVideos(long userId, int page, int size);
+    PageResult<VideoListItemVO> pageUserVideos(long userId, int page, int size, Long viewerId);
 }

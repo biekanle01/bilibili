@@ -15,6 +15,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import UserAvatar from '@/components/user/UserAvatar'
 import UserFollowButton from '@/components/user/UserFollowButton'
+import UserRelationshipActions from '@/components/user/UserRelationshipActions'
 import VideoCard from '@/components/video/VideoCard'
 import VideoGridSkeleton from '@/components/video/VideoGridSkeleton'
 import { useAuth } from '@/contexts/AuthContext'
@@ -121,6 +122,8 @@ export default function SpacePage() {
   const profile = profileQuery.data
   const loginPath = `/login?redirect=${encodeURIComponent(location.pathname + location.search)}`
   const followed = profile.followed ?? false
+  const blocked = profile.blocked ?? false
+  const muted = profile.muted ?? false
 
   return (
     <div className="flex flex-col gap-6">
@@ -142,7 +145,16 @@ export default function SpacePage() {
                 <Link to="/profile">编辑资料</Link>
               </Button>
             ) : status === 'AUTHENTICATED' ? (
-              <UserFollowButton targetUserId={numericId} followed={followed} />
+              <div className="flex flex-wrap items-center gap-2">
+                {!blocked ? (
+                  <UserFollowButton targetUserId={numericId} followed={followed} />
+                ) : null}
+                <UserRelationshipActions
+                  targetUserId={numericId}
+                  blocked={blocked}
+                  muted={muted}
+                />
+              </div>
             ) : status === 'ANONYMOUS' ? (
               <Button asChild size="sm">
                 <Link to={loginPath}>关注</Link>
@@ -172,9 +184,32 @@ export default function SpacePage() {
                 <Link to="/followers" className="text-primary hover:underline">
                   我的粉丝
                 </Link>
+                <Link to="/blocked" className="text-primary hover:underline">
+                  我的黑名单
+                </Link>
+                <Link to="/muted" className="text-primary hover:underline">
+                  我的屏蔽
+                </Link>
               </span>
             ) : null}
           </div>
+
+          {blocked ? (
+            <Alert>
+              <AlertTitle>已拉黑该用户</AlertTitle>
+              <AlertDescription>
+                拉黑关系限制双方关注、评论与弹幕互动，你仍可以在上方解除拉黑。
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {muted ? (
+            <Alert>
+              <AlertTitle>已屏蔽该用户</AlertTitle>
+              <AlertDescription>
+                该用户的投稿、评论和弹幕已从你的浏览列表中隐藏，你仍可以在上方取消屏蔽。
+              </AlertDescription>
+            </Alert>
+          ) : null}
 
           {profile.createdAt ? (
             <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -218,8 +253,12 @@ export default function SpacePage() {
 
         {!videosQuery.isPending && !videosQuery.isError && videos.length === 0 ? (
           <Alert>
-            <AlertTitle>还没有投稿</AlertTitle>
-            <AlertDescription>该用户发布视频后会展示在这里。</AlertDescription>
+            <AlertTitle>{muted ? '已屏蔽该用户' : '还没有投稿'}</AlertTitle>
+            <AlertDescription>
+              {muted
+                ? '取消屏蔽后即可查看该用户的投稿。'
+                : '该用户发布视频后会展示在这里。'}
+            </AlertDescription>
           </Alert>
         ) : null}
 

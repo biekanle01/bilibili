@@ -7,7 +7,9 @@ import com.example.backend.entity.User;
 import com.example.backend.entity.Video;
 import com.example.backend.mapper.UserMapper;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.UserBlockService;
 import com.example.backend.service.UserFollowService;
+import com.example.backend.service.UserMuteService;
 import com.example.backend.service.UserSpaceService;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.SpaceProfileVO;
@@ -29,6 +31,8 @@ public class UserSpaceServiceImpl implements UserSpaceService {
     private final UserMapper userMapper;
     private final VideoMapper videoMapper;
     private final UserFollowService userFollowService;
+    private final UserBlockService userBlockService;
+    private final UserMuteService userMuteService;
 
     @Override
     public SpaceProfileVO getSpaceProfile(long userId, Long viewerId) {
@@ -37,6 +41,12 @@ public class UserSpaceServiceImpl implements UserSpaceService {
         boolean followed = viewerId != null
                 && !self
                 && userFollowService.isFollowing(viewerId, userId);
+        boolean blocked = viewerId != null
+                && !self
+                && userBlockService.hasBlocked(viewerId, userId);
+        boolean muted = viewerId != null
+                && !self
+                && userMuteService.isMuted(viewerId, userId);
         return new SpaceProfileVO(
                 String.valueOf(user.getId()),
                 user.getNickname(),
@@ -47,12 +57,18 @@ public class UserSpaceServiceImpl implements UserSpaceService {
                 userFollowService.countFollowing(userId),
                 userFollowService.countFollowers(userId),
                 followed,
-                self);
+                self,
+                blocked,
+                muted);
     }
 
     @Override
-    public PageResult<VideoListItemVO> pageUserVideos(long userId, int page, int size) {
+    public PageResult<VideoListItemVO> pageUserVideos(long userId, int page, int size, Long viewerId) {
         requireUser(userId);
+        // 访问者已屏蔽该用户时，投稿列表在分页前整体过滤，避免出现空页或数量不一致。
+        if (viewerId != null && userMuteService.isMuted(viewerId, userId)) {
+            return new PageResult<>(List.of(), page, size, 0, false);
+        }
         Page<Video> result = videoMapper.selectPublishedByUserId(new Page<>(page, size), userId);
         List<VideoListItemVO> list = result.getRecords().stream()
                 .map(this::toListItem)

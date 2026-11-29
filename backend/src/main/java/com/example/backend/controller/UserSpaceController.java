@@ -45,8 +45,10 @@ public class UserSpaceController {
     @Operation(operationId = "listUserVideos", summary = "分页查询 UP 主投稿")
     public ApiResponse<PageResult<VideoListItemVO>> listUserVideos(
             @PathVariable @Positive(message = "userId 必须为正整数") long userId,
-            @Valid @ParameterObject @ModelAttribute UserListPageQuery query) {
-        return ApiResponse.ok(userSpaceService.pageUserVideos(userId, query.getPage(), query.getSize()));
+            @Valid @ParameterObject @ModelAttribute UserListPageQuery query,
+            Authentication authentication) {
+        return ApiResponse.ok(userSpaceService.pageUserVideos(userId, query.getPage(), query.getSize(),
+                currentUserIdOrNull(authentication)));
     }
 
     private Long currentUserIdOrNull(Authentication authentication) {

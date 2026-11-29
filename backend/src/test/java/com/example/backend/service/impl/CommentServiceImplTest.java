@@ -18,6 +18,8 @@ import com.example.backend.mapper.UserMapper;
 import com.example.backend.mapper.VideoCommentMapper;
 import com.example.backend.mapper.VideoCommentMentionMapper;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.UserBlockService;
+import com.example.backend.service.UserMuteService;
 import com.example.backend.vo.CommentVO;
 import com.example.backend.vo.PageResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +47,8 @@ class CommentServiceImplTest {
     private VideoMapper videoMapper;
     private UserMapper userMapper;
     private NotificationPublisher notificationPublisher;
+    private UserBlockService userBlockService;
+    private UserMuteService userMuteService;
     private CommentServiceImpl commentService;
 
     @BeforeEach
@@ -54,8 +58,10 @@ class CommentServiceImplTest {
         videoMapper = mock(VideoMapper.class);
         userMapper = mock(UserMapper.class);
         notificationPublisher = mock(NotificationPublisher.class);
+        userBlockService = mock(UserBlockService.class);
+        userMuteService = mock(UserMuteService.class);
         commentService = new CommentServiceImpl(commentMapper, mentionMapper, videoMapper,
-                userMapper, notificationPublisher);
+                userMapper, notificationPublisher, userBlockService, userMuteService);
     }
 
     @Test
@@ -68,7 +74,7 @@ class CommentServiceImplTest {
                 user(1L, "爱丽丝"), user(2L, "鲍勃")));
         when(mentionMapper.selectByCommentIds(any())).thenReturn(List.of(mentionRow(1L, 2L, "鲍勃")));
 
-        PageResult<CommentVO> result = commentService.pageComments(1L, 1, 10);
+        PageResult<CommentVO> result = commentService.pageComments(1L, 1, 10, null);
 
         assertThat(result.list()).hasSize(2);
         assertThat(result.list().get(0).nickname()).isEqualTo("爱丽丝");
@@ -87,7 +93,7 @@ class CommentServiceImplTest {
         when(commentMapper.selectPage(any(), any())).thenReturn(mockPage);
         when(userMapper.selectBatchIds(any())).thenReturn(List.of());
 
-        PageResult<CommentVO> result = commentService.pageComments(1L, 1, 10);
+        PageResult<CommentVO> result = commentService.pageComments(1L, 1, 10, null);
 
         assertThat(result.list().get(0).nickname()).isEqualTo("已注销用户");
     }
@@ -96,7 +102,7 @@ class CommentServiceImplTest {
     void pageComments_shouldRejectMissingVideo() {
         when(videoMapper.selectById(99L)).thenReturn(null);
 
-        BusinessException exception = exceptionOf(() -> commentService.pageComments(99L, 1, 10));
+        BusinessException exception = exceptionOf(() -> commentService.pageComments(99L, 1, 10, null));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
         verify(commentMapper, never()).selectPage(any(), any());
@@ -140,6 +146,47 @@ class CommentServiceImplTest {
                         new CreateCommentRequest("评".repeat(501), null, null)));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+    }
+
+    @Test
+    void createComment_shouldRejectBlockedVideoOwner() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideoOf(2L));
+        when(userBlockService.hasBlockRelation(1L, 2L)).thenReturn(true);
+
+        BusinessException exception = exceptionOf(() ->
+                commentService.createComment(1L, 1L, new CreateCommentRequest("内容", null, null)));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        verify(commentMapper, never()).insert(any(VideoComment.class));
+    }
+
+    @Test
+    void createComment_shouldRejectReplyToBlockedCommentAuthor() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideoOf(3L));
+        VideoComment parent = comment(7L, 1L, 2L, "被回复的评论");
+        when(commentMapper.selectById(7L)).thenReturn(parent);
+        when(userBlockService.hasBlockRelation(1L, 2L)).thenReturn(true);
+
+        BusinessException exception = exceptionOf(() ->
+                commentService.createComment(1L, 1L,
+                        new CreateCommentRequest("回复", 7L, null)));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        verify(commentMapper, never()).insert(any(VideoComment.class));
+    }
+
+    @Test
+    void pageComments_shouldFilterMutedAuthorsBeforePaging() {
+        when(videoMapper.selectById(1L)).thenReturn(visibleVideo());
+        Page<VideoComment> mockPage = new Page<>(1, 10, 0);
+        mockPage.setRecords(List.of());
+        when(userMuteService.mutedUserIds(1L)).thenReturn(java.util.Set.of(2L));
+        when(commentMapper.selectPage(any(), any())).thenReturn(mockPage);
+
+        PageResult<CommentVO> result = commentService.pageComments(1L, 1, 10, 1L);
+
+        assertThat(result.list()).isEmpty();
+        verify(userMuteService).mutedUserIds(1L);
     }
 
     @Test
@@ -329,7 +376,7 @@ class CommentServiceImplTest {
         when(userMapper.selectBatchIds(any())).thenReturn(List.of(
                 user(1L, "爱丽丝"), user(2L, "鲍勃")));
 
-        PageResult<CommentVO> result = commentService.pageComments(1L, 1, 10);
+        PageResult<CommentVO> result = commentService.pageComments(1L, 1, 10, null);
 
         assertThat(result.list().get(0).parentId()).isEqualTo("1");
         assertThat(result.list().get(0).parentNickname()).isEqualTo("鲍勃");

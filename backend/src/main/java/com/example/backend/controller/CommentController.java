@@ -14,6 +14,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -40,8 +41,10 @@ public class CommentController {
     @Operation(operationId = "listComments", summary = "分页查询视频评论")
     public ApiResponse<PageResult<CommentVO>> listComments(
             @PathVariable @Positive(message = "videoId 必须为正整数") long videoId,
-            @Valid @ParameterObject @ModelAttribute CommentPageQuery query) {
-        return ApiResponse.ok(commentService.pageComments(videoId, query.getPage(), query.getSize()));
+            @Valid @ParameterObject @ModelAttribute CommentPageQuery query,
+            Authentication authentication) {
+        return ApiResponse.ok(commentService.pageComments(videoId, query.getPage(), query.getSize(),
+                currentUserIdOrNull(authentication)));
     }
 
     @PostMapping("/api/videos/{videoId}/comments")
@@ -75,5 +78,16 @@ public class CommentController {
         long userId = Long.parseLong(authentication.getName());
         commentService.deleteComment(commentId, userId);
         return ApiResponse.ok(null);
+    }
+
+    private Long currentUserIdOrNull(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            return null;
+        }
+        try {
+            return Long.parseLong(authentication.getName());
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 }

@@ -9,6 +9,7 @@ import com.example.backend.entity.UserNotification;
 import com.example.backend.event.NotificationCreateEvent;
 import com.example.backend.mapper.UserNotificationMapper;
 import com.example.backend.service.NotificationService;
+import com.example.backend.service.UserBlockService;
 import com.example.backend.vo.NotificationVO;
 import com.example.backend.vo.PageResult;
 import lombok.RequiredArgsConstructor;
@@ -29,11 +30,16 @@ public class NotificationServiceImpl implements NotificationService {
     private static final String NO_PERMISSION = "无权操作该通知";
 
     private final UserNotificationMapper notificationMapper;
+    private final UserBlockService userBlockService;
 
     @Override
     @Transactional
     public void createNotification(NotificationCreateEvent event) {
         if (event == null || Objects.equals(event.recipientId(), event.senderId())) {
+            return;
+        }
+        // 拉黑关系中的双方不再产生新的关注、评论等通知；历史通知保留不删除。
+        if (userBlockService.hasBlockRelation(event.recipientId(), event.senderId())) {
             return;
         }
         UserNotification notification = new UserNotification();

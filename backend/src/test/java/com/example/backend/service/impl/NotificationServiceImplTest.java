@@ -9,6 +9,7 @@ import com.example.backend.dto.NotificationRow;
 import com.example.backend.entity.UserNotification;
 import com.example.backend.event.NotificationCreateEvent;
 import com.example.backend.mapper.UserNotificationMapper;
+import com.example.backend.service.UserBlockService;
 import com.example.backend.vo.NotificationVO;
 import com.example.backend.vo.PageResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,12 +30,25 @@ import static org.mockito.Mockito.when;
 class NotificationServiceImplTest {
 
     private UserNotificationMapper notificationMapper;
+    private UserBlockService userBlockService;
     private NotificationServiceImpl notificationService;
 
     @BeforeEach
     void setUp() {
         notificationMapper = mock(UserNotificationMapper.class);
-        notificationService = new NotificationServiceImpl(notificationMapper);
+        userBlockService = mock(UserBlockService.class);
+        notificationService = new NotificationServiceImpl(notificationMapper, userBlockService);
+    }
+
+    @Test
+    void createNotification_shouldSkipBlockedRelation() {
+        when(userBlockService.hasBlockRelation(2L, 1L)).thenReturn(true);
+        NotificationCreateEvent event = new NotificationCreateEvent(
+                2L, 1L, NotificationType.VIDEO_LIKE, NotificationTargetType.VIDEO, 10L, null, null);
+
+        notificationService.createNotification(event);
+
+        verify(notificationMapper, never()).insert(any(UserNotification.class));
     }
 
     @Test

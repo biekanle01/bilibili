@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.UserMuteMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.example.backend.entity.UserMute">
+        <id column="id" property="id" />
+        <result column="muter_id" property="muterId" />
+        <result column="muted_id" property="mutedId" />
+        <result column="created_at" property="createdAt" />
+        <result column="updated_at" property="updatedAt" />
+        <result column="is_deleted" property="isDeleted" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, muter_id, muted_id, created_at, updated_at, is_deleted
+    </sql>
+
+    <insert id="upsertMute">
+        INSERT INTO user_mute (muter_id, muted_id, created_at, updated_at, is_deleted)
+        VALUES (#{muterId}, #{mutedId}, NOW(), NOW(), 0) AS incoming
+        ON DUPLICATE KEY UPDATE is_deleted = 0,
+                                created_at = NOW(),
+                                updated_at = NOW()
+    </insert>
+
+    <update id="softDeleteMute">
+        UPDATE user_mute
+        SET is_deleted = 1,
+            updated_at = NOW()
+        WHERE muter_id = #{muterId}
+          AND muted_id = #{mutedId}
+          AND is_deleted = 0
+    </update>
+
+    <select id="countActive" resultType="long">
+        SELECT COUNT(*)
+        FROM user_mute
+        WHERE muter_id = #{muterId}
+          AND muted_id = #{mutedId}
+          AND is_deleted = 0
+    </select>
+
+    <select id="selectMutedUserIds" resultType="long">
+        SELECT muted_id
+        FROM user_mute
+        WHERE muter_id = #{muterId}
+          AND is_deleted = 0
+    </select>
+
+    <select id="selectMuted" resultType="com.example.backend.dto.UserSummaryRow">
+        SELECT u.id,
+               u.nickname,
+               u.avatar_url,
+               u.bio,
+               EXISTS(SELECT 1
+                      FROM user_follow f
+                      WHERE f.follower_id = #{userId}
+                        AND f.following_id = u.id
+                        AND f.is_deleted = 0) AS followed
+        FROM user_mute m
+                 INNER JOIN app_user u ON u.id = m.muted_id AND u.is_deleted = 0
+        WHERE m.muter_id = #{userId}
+          AND m.is_deleted = 0
+        ORDER BY m.created_at DESC, m.id DESC
+    </select>
+
+</mapper>

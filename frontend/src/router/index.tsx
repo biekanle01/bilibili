@@ -11,6 +11,7 @@ import MySubmissionsPage from '@/pages/MySubmissionsPage'
 import NotificationsPage from '@/pages/NotificationsPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import ProfilePage from '@/pages/ProfilePage'
+import RelationshipListPage from '@/pages/RelationshipListPage'
 import SearchPage from '@/pages/SearchPage'
 import SpacePage from '@/pages/SpacePage'
 import UploadPage from '@/pages/UploadPage'
@@ -27,6 +28,8 @@ export const router = createBrowserRouter([
       { path: 'space/:userId', element: <SpacePage /> },
       { path: 'following', element: <UserRelationsPage mode="following" /> },
       { path: 'followers', element: <UserRelationsPage mode="followers" /> },
+      { path: 'blocked', element: <RelationshipListPage mode="blocked" /> },
+      { path: 'muted', element: <RelationshipListPage mode="muted" /> },
       { path: 'search', element: <SearchPage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'profile', element: <ProfilePage /> },

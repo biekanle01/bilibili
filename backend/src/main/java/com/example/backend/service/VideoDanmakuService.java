@@ -20,8 +20,10 @@ public interface VideoDanmakuService extends IService<VideoDanmaku> {
 
     /**
      * 查询指定时间窗口内的可见弹幕。
+     *
+     * @param viewerId 当前访问者 ID，匿名访问传 null；用于过滤访问者已屏蔽用户的弹幕
      */
-    DanmakuSegmentVO pageDanmaku(long videoId, DanmakuQuery query);
+    DanmakuSegmentVO pageDanmaku(long videoId, DanmakuQuery query, Long viewerId);
 
     /**
      * 发送弹幕。

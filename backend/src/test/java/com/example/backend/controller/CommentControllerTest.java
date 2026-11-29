@@ -42,7 +42,7 @@ class CommentControllerTest {
 
     @Test
     void listComments_shouldReturnPage() throws Exception {
-        when(commentService.pageComments(1L, 1, 10))
+        when(commentService.pageComments(1L, 1, 10, null))
                 .thenReturn(new PageResult<>(List.of(commentVO()), 1, 10, 1, false));
 
         mockMvc.perform(get("/api/videos/1/comments"))
@@ -56,7 +56,7 @@ class CommentControllerTest {
 
     @Test
     void listComments_shouldRejectMissingVideo() throws Exception {
-        when(commentService.pageComments(99L, 1, 10))
+        when(commentService.pageComments(99L, 1, 10, null))
                 .thenThrow(new BusinessException(ErrorCode.NOT_FOUND, "视频不存在或已删除"));
 
         mockMvc.perform(get("/api/videos/99/comments"))

@@ -20,6 +20,8 @@ import com.example.backend.mapper.VideoCommentMapper;
 import com.example.backend.mapper.VideoCommentMentionMapper;
 import com.example.backend.mapper.VideoMapper;
 import com.example.backend.service.CommentService;
+import com.example.backend.service.UserBlockService;
+import com.example.backend.service.UserMuteService;
 import com.example.backend.vo.CommentMentionVO;
 import com.example.backend.vo.CommentVO;
 import com.example.backend.vo.PageResult;
@@ -61,14 +63,20 @@ public class CommentServiceImpl implements CommentService {
     private final VideoMapper videoMapper;
     private final UserMapper userMapper;
     private final NotificationPublisher notificationPublisher;
+    private final UserBlockService userBlockService;
+    private final UserMuteService userMuteService;
 
     @Override
-    public PageResult<CommentVO> pageComments(long videoId, int page, int size) {
+    public PageResult<CommentVO> pageComments(long videoId, int page, int size, Long viewerId) {
         requireVideo(videoId);
+        Set<Long> mutedUserIds = viewerId == null
+                ? Set.of()
+                : userMuteService.mutedUserIds(viewerId);
         Page<VideoComment> pageRequest = new Page<>(page, size);
         Page<VideoComment> result = commentMapper.selectPage(pageRequest,
                 Wrappers.<VideoComment>lambdaQuery()
                         .eq(VideoComment::getVideoId, videoId)
+                        .notIn(!mutedUserIds.isEmpty(), VideoComment::getUserId, mutedUserIds)
                         .orderByDesc(VideoComment::getCreatedAt)
                         .orderByDesc(VideoComment::getId));
 
@@ -98,6 +106,7 @@ public class CommentServiceImpl implements CommentService {
     public CommentVO createComment(long videoId, long userId, CreateCommentRequest request) {
         Video video = requireVideo(videoId);
         String content = requireContent(request.content());
+        assertNoBlockRelation(userId, video.getUserId(), "存在拉黑关系，无法评论");
 
         VideoComment parent = null;
         if (request.parentId() != null) {
@@ -105,6 +114,8 @@ public class CommentServiceImpl implements CommentService {
             if (parent == null || !Objects.equals(parent.getVideoId(), videoId)) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, PARENT_NOT_FOUND);
             }
+            // 评论回复同样执行拉黑权限检查，避免绕过顶层评论限制。
+            assertNoBlockRelation(userId, parent.getUserId(), "存在拉黑关系，无法回复该评论");
         }
 
         List<MentionedUser> mentions = resolveMentions(userId, content, request.mentionUserIds(), Set.of());
@@ -312,8 +323,16 @@ public class CommentServiceImpl implements CommentService {
                 .toList();
     }
 
-    private Video requireVideo(long videoId) {
-        Video video = videoMapper.selectById(videoId);
+    /**
+     * 拉黑双方不能互相评论；目标作者为空（历史视频）时跳过。
+     */
+    private void assertNoBlockRelation(long userId, Long targetUserId, String message) {
+        if (targetUserId != null && userBlockService.hasBlockRelation(userId, targetUserId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, message);
+        }
+    }
+
+    private Video requireVideo(long videoId) {        Video video = videoMapper.selectById(videoId);
         if (video == null
                 || !VideoProcessingStatus.COMPLETED.name().equals(video.getProcessingStatus())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, VIDEO_NOT_FOUND);

@@ -7,7 +7,9 @@ import com.example.backend.entity.User;
 import com.example.backend.entity.Video;
 import com.example.backend.mapper.UserMapper;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.UserBlockService;
 import com.example.backend.service.UserFollowService;
+import com.example.backend.service.UserMuteService;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.SpaceProfileVO;
 import com.example.backend.vo.VideoListItemVO;
@@ -31,6 +33,8 @@ class UserSpaceServiceImplTest {
     private UserMapper userMapper;
     private VideoMapper videoMapper;
     private UserFollowService followService;
+    private UserBlockService blockService;
+    private UserMuteService muteService;
     private UserSpaceServiceImpl spaceService;
 
     @BeforeEach
@@ -38,7 +42,10 @@ class UserSpaceServiceImplTest {
         userMapper = mock(UserMapper.class);
         videoMapper = mock(VideoMapper.class);
         followService = mock(UserFollowService.class);
-        spaceService = new UserSpaceServiceImpl(userMapper, videoMapper, followService);
+        blockService = mock(UserBlockService.class);
+        muteService = mock(UserMuteService.class);
+        spaceService = new UserSpaceServiceImpl(userMapper, videoMapper, followService,
+                blockService, muteService);
     }
 
     @Test
@@ -99,7 +106,7 @@ class UserSpaceServiceImplTest {
         when(userMapper.selectById(2L)).thenReturn(user(2L));
         when(videoMapper.selectPublishedByUserId(any(), eq(2L))).thenReturn(mockPage);
 
-        PageResult<VideoListItemVO> result = spaceService.pageUserVideos(2L, 2, 10);
+        PageResult<VideoListItemVO> result = spaceService.pageUserVideos(2L, 2, 10, null);
 
         assertThat(result.list()).hasSize(1);
         assertThat(result.list().get(0).id()).isEqualTo("3");
@@ -113,10 +120,34 @@ class UserSpaceServiceImplTest {
     void pageUserVideos_shouldRejectMissingUser() {
         when(userMapper.selectById(9L)).thenReturn(null);
 
-        BusinessException exception = exceptionOf(() -> spaceService.pageUserVideos(9L, 1, 10));
+        BusinessException exception = exceptionOf(() -> spaceService.pageUserVideos(9L, 1, 10, null));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
         verify(videoMapper, never()).selectPublishedByUserId(any(), anyLong());
+    }
+
+    @Test
+    void pageUserVideos_shouldReturnEmptyWhenViewerMutedOwner() {
+        when(userMapper.selectById(2L)).thenReturn(user(2L));
+        when(muteService.isMuted(1L, 2L)).thenReturn(true);
+
+        PageResult<VideoListItemVO> result = spaceService.pageUserVideos(2L, 1, 10, 1L);
+
+        assertThat(result.list()).isEmpty();
+        assertThat(result.total()).isZero();
+        verify(videoMapper, never()).selectPublishedByUserId(any(), anyLong());
+    }
+
+    @Test
+    void getSpaceProfile_shouldExposeBlockAndMuteFlags() {
+        when(userMapper.selectById(2L)).thenReturn(user(2L));
+        when(blockService.hasBlocked(1L, 2L)).thenReturn(true);
+        when(muteService.isMuted(1L, 2L)).thenReturn(true);
+
+        SpaceProfileVO result = spaceService.getSpaceProfile(2L, 1L);
+
+        assertThat(result.blocked()).isTrue();
+        assertThat(result.muted()).isTrue();
     }
 
     private User user(long id) {

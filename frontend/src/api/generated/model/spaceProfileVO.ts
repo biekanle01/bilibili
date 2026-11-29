@@ -17,4 +17,6 @@ export interface SpaceProfileVO {
   followerCount?: number;
   followed?: boolean;
   self?: boolean;
+  blocked?: boolean;
+  muted?: boolean;
 }

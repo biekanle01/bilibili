@@ -11,6 +11,7 @@ import com.example.backend.event.NotificationCreateEvent;
 import com.example.backend.event.NotificationPublisher;
 import com.example.backend.mapper.UserFollowMapper;
 import com.example.backend.mapper.UserMapper;
+import com.example.backend.service.UserBlockService;
 import com.example.backend.vo.PageResult;
 import com.example.backend.vo.UserSummaryVO;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,7 @@ class UserFollowServiceImplTest {
     private UserFollowMapper followMapper;
     private UserMapper userMapper;
     private NotificationPublisher notificationPublisher;
+    private UserBlockService userBlockService;
     private UserFollowServiceImpl followService;
 
     @BeforeEach
@@ -41,7 +43,28 @@ class UserFollowServiceImplTest {
         followMapper = mock(UserFollowMapper.class);
         userMapper = mock(UserMapper.class);
         notificationPublisher = mock(NotificationPublisher.class);
-        followService = new UserFollowServiceImpl(followMapper, userMapper, notificationPublisher);
+        userBlockService = mock(UserBlockService.class);
+        followService = new UserFollowServiceImpl(followMapper, userMapper, notificationPublisher,
+                userBlockService);
+    }
+
+    @Test
+    void follow_shouldRejectWhenBlockRelationExists() {
+        when(userMapper.selectById(2L)).thenReturn(user(2L, "目标用户"));
+        when(userBlockService.hasBlockRelation(1L, 2L)).thenReturn(true);
+
+        BusinessException exception = exceptionOf(() -> followService.follow(1L, 2L));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        verify(followMapper, never()).upsertFollow(anyLong(), anyLong());
+    }
+
+    @Test
+    void isFollowing_shouldHideRelationWhenBlocked() {
+        when(userBlockService.hasBlockRelation(1L, 2L)).thenReturn(true);
+
+        assertThat(followService.isFollowing(1L, 2L)).isFalse();
+        verify(followMapper, never()).countActive(anyLong(), anyLong());
     }
 
     @Test

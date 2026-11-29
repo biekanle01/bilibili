@@ -13,8 +13,10 @@ public interface VideoService {
 
     /**
      * 分页查询视频列表，支持关键词搜索、分类筛选与排序。
+     *
+     * @param viewerId 当前访问者 ID，匿名访问传 null；用于过滤访问者已屏蔽用户的视频
      */
-    PageResult<VideoListItemVO> pageVideos(VideoPageQuery query);
+    PageResult<VideoListItemVO> pageVideos(VideoPageQuery query, Long viewerId);
 
     /**
      * 查询视频详情，不存在或已删除时抛出 40401 业务异常。

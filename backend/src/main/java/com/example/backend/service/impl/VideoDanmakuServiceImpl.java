@@ -20,6 +20,7 @@ import com.example.backend.mapper.VideoDanmakuMapper;
 import com.example.backend.mapper.VideoDanmakuReportMapper;
 import com.example.backend.mapper.VideoMapper;
 import com.example.backend.service.VideoDanmakuService;
+import com.example.backend.service.UserBlockService;
 import com.example.backend.vo.DanmakuSegmentVO;
 import com.example.backend.vo.DanmakuVO;
 import lombok.RequiredArgsConstructor;
@@ -59,9 +60,10 @@ public class VideoDanmakuServiceImpl extends ServiceImpl<VideoDanmakuMapper, Vid
     private final VideoMapper videoMapper;
     private final SensitiveWordChecker sensitiveWordChecker;
     private final DanmakuProperties properties;
+    private final UserBlockService userBlockService;
 
     @Override
-    public DanmakuSegmentVO pageDanmaku(long videoId, DanmakuQuery query) {
+    public DanmakuSegmentVO pageDanmaku(long videoId, DanmakuQuery query, Long viewerId) {
         requirePlayableVideo(videoId);
 
         long fromMs = query.getFromMs() == null ? 0L : query.getFromMs();
@@ -78,7 +80,7 @@ public class VideoDanmakuServiceImpl extends ServiceImpl<VideoDanmakuMapper, Vid
             throw new BusinessException(ErrorCode.BAD_REQUEST, "limit: 取值范围为 1–500");
         }
 
-        List<VideoDanmaku> records = danmakuMapper.selectByTimeRange(videoId, fromMs, toMs, limit + 1);
+        List<VideoDanmaku> records = danmakuMapper.selectByTimeRange(videoId, fromMs, toMs, limit + 1, viewerId);
         boolean hasMore = records.size() > limit;
         List<DanmakuVO> list = records.stream()
                 .limit(limit)
@@ -91,6 +93,9 @@ public class VideoDanmakuServiceImpl extends ServiceImpl<VideoDanmakuMapper, Vid
     @Transactional
     public DanmakuVO createDanmaku(long videoId, long userId, CreateDanmakuRequest request) {
         Video video = requirePlayableVideo(videoId);
+        if (video.getUserId() != null && userBlockService.hasBlockRelation(userId, video.getUserId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "存在拉黑关系，无法发送弹幕");
+        }
         String content = request.content() == null ? "" : request.content().trim();
         validateContent(content);
         if (sensitiveWordChecker.contains(content)) {

@@ -42,7 +42,7 @@ class DanmakuControllerTest {
 
     @Test
     void listDanmaku_shouldReturnSegment() throws Exception {
-        when(danmakuService.pageDanmaku(eq(1L), any()))
+        when(danmakuService.pageDanmaku(eq(1L), any(), any()))
                 .thenReturn(new DanmakuSegmentVO(List.of(danmakuVO()), 0L, 30_000L, false));
 
         mockMvc.perform(get("/api/videos/1/danmaku"))
@@ -55,7 +55,7 @@ class DanmakuControllerTest {
 
     @Test
     void listDanmaku_shouldReturnNotFound() throws Exception {
-        when(danmakuService.pageDanmaku(eq(99L), any()))
+        when(danmakuService.pageDanmaku(eq(99L), any(), any()))
                 .thenThrow(new BusinessException(ErrorCode.NOT_FOUND, "视频不存在或已删除"));
 
         mockMvc.perform(get("/api/videos/99/danmaku"))

@@ -14,6 +14,7 @@ import com.example.backend.entity.VideoDanmaku;
 import com.example.backend.mapper.VideoDanmakuMapper;
 import com.example.backend.mapper.VideoDanmakuReportMapper;
 import com.example.backend.mapper.VideoMapper;
+import com.example.backend.service.UserBlockService;
 import com.example.backend.vo.DanmakuSegmentVO;
 import com.example.backend.vo.DanmakuVO;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,7 @@ class VideoDanmakuServiceImplTest {
     private VideoDanmakuReportMapper reportMapper;
     private VideoMapper videoMapper;
     private SensitiveWordChecker sensitiveWordChecker;
+    private UserBlockService userBlockService;
     private VideoDanmakuServiceImpl service;
 
     @BeforeEach
@@ -50,21 +52,23 @@ class VideoDanmakuServiceImplTest {
         reportMapper = mock(VideoDanmakuReportMapper.class);
         videoMapper = mock(VideoMapper.class);
         sensitiveWordChecker = mock(SensitiveWordChecker.class);
+        userBlockService = mock(UserBlockService.class);
         DanmakuProperties properties = new DanmakuProperties();
         service = new VideoDanmakuServiceImpl(
-                danmakuMapper, reportMapper, videoMapper, sensitiveWordChecker, properties);
+                danmakuMapper, reportMapper, videoMapper, sensitiveWordChecker, properties,
+                userBlockService);
     }
 
     @Test
     void pageDanmaku_shouldReturnWindowAndHasMore() {
         when(videoMapper.selectById(1L)).thenReturn(playableVideo());
-        when(danmakuMapper.selectByTimeRange(1L, 0L, 30_000L, 3))
+        when(danmakuMapper.selectByTimeRange(1L, 0L, 30_000L, 3, null))
                 .thenReturn(List.of(danmaku(1L, 1000L), danmaku(2L, 2000L), danmaku(3L, 3000L)));
 
         DanmakuQuery query = new DanmakuQuery();
         query.setLimit(2);
 
-        DanmakuSegmentVO result = service.pageDanmaku(1L, query);
+        DanmakuSegmentVO result = service.pageDanmaku(1L, query, null);
 
         assertThat(result.fromMs()).isZero();
         assertThat(result.toMs()).isEqualTo(30_000L);
@@ -80,19 +84,32 @@ class VideoDanmakuServiceImplTest {
         query.setFromMs(0L);
         query.setToMs(60_001L);
 
-        assertError(() -> service.pageDanmaku(1L, query), ErrorCode.BAD_REQUEST);
-        verify(danmakuMapper, never()).selectByTimeRange(anyLong(), anyLong(), anyLong(), anyInt());
+        assertError(() -> service.pageDanmaku(1L, query, null), ErrorCode.BAD_REQUEST);
+        verify(danmakuMapper, never()).selectByTimeRange(anyLong(), anyLong(), anyLong(), anyInt(), any());
     }
 
     @Test
     void pageDanmaku_shouldRejectMissingOrUnplayableVideo() {
         when(videoMapper.selectById(9L)).thenReturn(null);
-        assertError(() -> service.pageDanmaku(9L, new DanmakuQuery()), ErrorCode.NOT_FOUND);
+        assertError(() -> service.pageDanmaku(9L, new DanmakuQuery(), null), ErrorCode.NOT_FOUND);
 
         Video processing = playableVideo();
         processing.setProcessingStatus(VideoProcessingStatus.PROCESSING.name());
         when(videoMapper.selectById(2L)).thenReturn(processing);
-        assertError(() -> service.pageDanmaku(2L, new DanmakuQuery()), ErrorCode.NOT_FOUND);
+        assertError(() -> service.pageDanmaku(2L, new DanmakuQuery(), null), ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void createDanmaku_shouldRejectBlockedVideoOwner() {
+        Video video = playableVideo();
+        video.setUserId(2L);
+        when(videoMapper.selectById(1L)).thenReturn(video);
+        when(userBlockService.hasBlockRelation(7L, 2L)).thenReturn(true);
+
+        assertError(() -> service.createDanmaku(
+                        1L, 7L, request("前方高能", 12_000L, "scroll", "#ffffff", "medium")),
+                ErrorCode.FORBIDDEN);
+        verify(danmakuMapper, never()).insert(any(VideoDanmaku.class));
     }
 
     @Test

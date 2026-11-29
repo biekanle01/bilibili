@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.UserBlockMapper">
+
+    <!-- 通用查询映射结果 -->
+    <resultMap id="BaseResultMap" type="com.example.backend.entity.UserBlock">
+        <id column="id" property="id" />
+        <result column="blocker_id" property="blockerId" />
+        <result column="blocked_id" property="blockedId" />
+        <result column="created_at" property="createdAt" />
+        <result column="updated_at" property="updatedAt" />
+        <result column="is_deleted" property="isDeleted" />
+    </resultMap>
+
+    <!-- 通用查询结果列 -->
+    <sql id="Base_Column_List">
+        id, blocker_id, blocked_id, created_at, updated_at, is_deleted
+    </sql>
+
+    <insert id="upsertBlock">
+        INSERT INTO user_block (blocker_id, blocked_id, created_at, updated_at, is_deleted)
+        VALUES (#{blockerId}, #{blockedId}, NOW(), NOW(), 0) AS incoming
+        ON DUPLICATE KEY UPDATE is_deleted = 0,
+                                created_at = NOW(),
+                                updated_at = NOW()
+    </insert>
+
+    <update id="softDeleteBlock">
+        UPDATE user_block
+        SET is_deleted = 1,
+            updated_at = NOW()
+        WHERE blocker_id = #{blockerId}
+          AND blocked_id = #{blockedId}
+          AND is_deleted = 0
+    </update>
+
+    <select id="countActive" resultType="long">
+        SELECT COUNT(*)
+        FROM user_block
+        WHERE blocker_id = #{blockerId}
+          AND blocked_id = #{blockedId}
+          AND is_deleted = 0
+    </select>
+
+    <select id="countBetween" resultType="long">
+        SELECT COUNT(*)
+        FROM user_block
+        WHERE is_deleted = 0
+          AND ((blocker_id = #{userId} AND blocked_id = #{otherUserId})
+            OR (blocker_id = #{otherUserId} AND blocked_id = #{userId}))
+    </select>
+
+    <select id="selectBlocked" resultType="com.example.backend.dto.UserSummaryRow">
+        SELECT u.id,
+               u.nickname,
+               u.avatar_url,
+               u.bio,
+               EXISTS(SELECT 1
+                      FROM user_follow f
+                      WHERE f.follower_id = #{userId}
+                        AND f.following_id = u.id
+                        AND f.is_deleted = 0) AS followed
+        FROM user_block b
+                 INNER JOIN app_user u ON u.id = b.blocked_id AND u.is_deleted = 0
+        WHERE b.blocker_id = #{userId}
+          AND b.is_deleted = 0
+        ORDER BY b.created_at DESC, b.id DESC
+    </select>
+
+</mapper>

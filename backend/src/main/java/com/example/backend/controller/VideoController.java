@@ -14,6 +14,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -37,8 +39,9 @@ public class VideoController {
     @GetMapping
     @Operation(operationId = "listVideos", summary = "分页查询视频列表")
     public ApiResponse<PageResult<VideoListItemVO>> listVideos(
-            @Valid @ParameterObject @ModelAttribute VideoPageQuery query) {
-        return ApiResponse.ok(videoService.pageVideos(query));
+            @Valid @ParameterObject @ModelAttribute VideoPageQuery query,
+            Authentication authentication) {
+        return ApiResponse.ok(videoService.pageVideos(query, currentUserIdOrNull(authentication)));
     }
 
     @GetMapping("/{id}")
@@ -60,5 +63,16 @@ public class VideoController {
     public ApiResponse<VideoProcessingStatusVO> getProcessingStatus(
             @PathVariable @Positive(message = "id 必须为正整数") long id) {
         return ApiResponse.ok(videoService.getProcessingStatus(id));
+    }
+
+    private Long currentUserIdOrNull(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            return null;
+        }
+        try {
+            return Long.parseLong(authentication.getName());
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 }

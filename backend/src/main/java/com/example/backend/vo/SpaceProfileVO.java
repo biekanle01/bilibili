@@ -16,5 +16,7 @@ public record SpaceProfileVO(
         long followingCount,
         long followerCount,
         boolean followed,
-        boolean self) {
+        boolean self,
+        boolean blocked,
+        boolean muted) {
 }

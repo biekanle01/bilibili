@@ -45,9 +45,9 @@ class VideoServiceImplTest {
     void pageVideos_shouldMapRecordsAndComputeHasMore() {
         Page<Video> mockPage = new Page<>(1, 12, 20);
         mockPage.setRecords(List.of(sampleVideo(1L)));
-        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+        when(videoMapper.searchVideos(any(), any(), any(), any(), any())).thenReturn(mockPage);
 
-        PageResult<VideoListItemVO> result = videoService.pageVideos(query(1, 12));
+        PageResult<VideoListItemVO> result = videoService.pageVideos(query(1, 12), null);
 
         assertThat(result.list()).hasSize(1);
         assertThat(result.list().get(0).id()).isEqualTo("1");
@@ -62,9 +62,9 @@ class VideoServiceImplTest {
     void pageVideos_shouldReportNoMoreOnLastPage() {
         Page<Video> mockPage = new Page<>(2, 12, 24);
         mockPage.setRecords(List.of());
-        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+        when(videoMapper.searchVideos(any(), any(), any(), any(), any())).thenReturn(mockPage);
 
-        PageResult<VideoListItemVO> result = videoService.pageVideos(query(2, 12));
+        PageResult<VideoListItemVO> result = videoService.pageVideos(query(2, 12), null);
 
         assertThat(result.list()).isEmpty();
         assertThat(result.hasMore()).isFalse();
@@ -74,15 +74,15 @@ class VideoServiceImplTest {
     void pageVideos_shouldTrimKeywordAndUseDefaultSort() {
         Page<Video> mockPage = new Page<>(1, 12, 0);
         mockPage.setRecords(List.of());
-        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+        when(videoMapper.searchVideos(any(), any(), any(), any(), any())).thenReturn(mockPage);
 
         VideoPageQuery request = query(1, 12);
         request.setKeyword("  Java  ");
-        videoService.pageVideos(request);
+        videoService.pageVideos(request, null);
 
         ArgumentCaptor<String> keyword = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> sort = ArgumentCaptor.forClass(String.class);
-        verify(videoMapper).searchVideos(any(), keyword.capture(), any(), sort.capture());
+        verify(videoMapper).searchVideos(any(), keyword.capture(), any(), sort.capture(), any());
         assertThat(keyword.getValue()).isEqualTo("Java");
         assertThat(sort.getValue()).isEqualTo("recommend");
     }
@@ -91,14 +91,14 @@ class VideoServiceImplTest {
     void pageVideos_shouldTreatBlankKeywordAsNoSearch() {
         Page<Video> mockPage = new Page<>(1, 12, 0);
         mockPage.setRecords(List.of());
-        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+        when(videoMapper.searchVideos(any(), any(), any(), any(), any())).thenReturn(mockPage);
 
         VideoPageQuery request = query(1, 12);
         request.setKeyword("   ");
-        videoService.pageVideos(request);
+        videoService.pageVideos(request, null);
 
         ArgumentCaptor<String> keyword = ArgumentCaptor.forClass(String.class);
-        verify(videoMapper).searchVideos(any(), keyword.capture(), any(), any());
+        verify(videoMapper).searchVideos(any(), keyword.capture(), any(), any(), any());
         assertThat(keyword.getValue()).isNull();
     }
 
@@ -106,14 +106,14 @@ class VideoServiceImplTest {
     void pageVideos_shouldEscapeLikeWildcards() {
         Page<Video> mockPage = new Page<>(1, 12, 0);
         mockPage.setRecords(List.of());
-        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+        when(videoMapper.searchVideos(any(), any(), any(), any(), any())).thenReturn(mockPage);
 
         VideoPageQuery request = query(1, 12);
         request.setKeyword("100%_off/");
-        videoService.pageVideos(request);
+        videoService.pageVideos(request, null);
 
         ArgumentCaptor<String> keyword = ArgumentCaptor.forClass(String.class);
-        verify(videoMapper).searchVideos(any(), keyword.capture(), any(), any());
+        verify(videoMapper).searchVideos(any(), keyword.capture(), any(), any(), any());
         assertThat(keyword.getValue()).isEqualTo("100/%/_off//");
     }
 
@@ -125,11 +125,11 @@ class VideoServiceImplTest {
         request.setCategoryId(99L);
 
         BusinessException exception = catchThrowableOfType(
-                () -> videoService.pageVideos(request), BusinessException.class);
+                () -> videoService.pageVideos(request, null), BusinessException.class);
 
         assertThat(exception).isNotNull();
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
-        verify(videoMapper, never()).searchVideos(any(), any(), any(), any());
+        verify(videoMapper, never()).searchVideos(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -137,14 +137,14 @@ class VideoServiceImplTest {
         when(categoryMapper.selectById(3L)).thenReturn(new VideoCategory());
         Page<Video> mockPage = new Page<>(1, 12, 0);
         mockPage.setRecords(List.of());
-        when(videoMapper.searchVideos(any(), any(), any(), any())).thenReturn(mockPage);
+        when(videoMapper.searchVideos(any(), any(), any(), any(), any())).thenReturn(mockPage);
 
         VideoPageQuery request = query(1, 12);
         request.setCategoryId(3L);
-        videoService.pageVideos(request);
+        videoService.pageVideos(request, null);
 
         ArgumentCaptor<Long> categoryId = ArgumentCaptor.forClass(Long.class);
-        verify(videoMapper).searchVideos(any(), any(), categoryId.capture(), any());
+        verify(videoMapper).searchVideos(any(), any(), categoryId.capture(), any(), any());
         assertThat(categoryId.getValue()).isEqualTo(3L);
     }
 
@@ -154,11 +154,11 @@ class VideoServiceImplTest {
         request.setSort("hot");
 
         BusinessException exception = catchThrowableOfType(
-                () -> videoService.pageVideos(request), BusinessException.class);
+                () -> videoService.pageVideos(request, null), BusinessException.class);
 
         assertThat(exception).isNotNull();
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
-        verify(videoMapper, never()).searchVideos(any(), any(), any(), any());
+        verify(videoMapper, never()).searchVideos(any(), any(), any(), any(), any());
     }
 
     @Test

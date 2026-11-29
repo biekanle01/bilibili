@@ -23,7 +23,8 @@ public interface VideoDanmakuMapper extends BaseMapper<VideoDanmaku> {
     List<VideoDanmaku> selectByTimeRange(@Param("videoId") long videoId,
                                          @Param("fromMs") long fromMs,
                                          @Param("toMs") long toMs,
-                                         @Param("limit") int limit);
+                                         @Param("limit") int limit,
+                                         @Param("viewerId") Long viewerId);
 
     /**
      * 查询用户最近一条弹幕时间，用于最小发送间隔。

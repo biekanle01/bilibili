@@ -14,6 +14,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -39,8 +40,10 @@ public class DanmakuController {
     @Operation(operationId = "listDanmaku", summary = "按时间窗口查询弹幕")
     public ApiResponse<DanmakuSegmentVO> listDanmaku(
             @PathVariable @Positive(message = "videoId 必须为正整数") long videoId,
-            @Valid @ParameterObject @ModelAttribute DanmakuQuery query) {
-        return ApiResponse.ok(danmakuService.pageDanmaku(videoId, query));
+            @Valid @ParameterObject @ModelAttribute DanmakuQuery query,
+            Authentication authentication) {
+        return ApiResponse.ok(danmakuService.pageDanmaku(videoId, query,
+                currentUserIdOrNull(authentication)));
     }
 
     @PostMapping("/api/videos/{videoId}/danmaku")
@@ -75,5 +78,16 @@ public class DanmakuController {
         long userId = Long.parseLong(authentication.getName());
         danmakuService.reportDanmaku(danmakuId, userId, request);
         return ApiResponse.ok(null);
+    }
+
+    private Long currentUserIdOrNull(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            return null;
+        }
+        try {
+            return Long.parseLong(authentication.getName());
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 }

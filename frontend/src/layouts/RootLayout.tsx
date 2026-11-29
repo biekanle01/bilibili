@@ -93,6 +93,18 @@ export default function RootLayout() {
                     我的粉丝
                   </Link>
                   <Link
+                    to="/blocked"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    我的黑名单
+                  </Link>
+                  <Link
+                    to="/muted"
+                    className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    我的屏蔽
+                  </Link>
+                  <Link
                     to="/notifications"
                     className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
                   >

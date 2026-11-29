@@ -44,7 +44,7 @@ class VideoControllerTest {
     void listVideos_shouldReturnWrappedPage() throws Exception {
         VideoListItemVO item = new VideoListItemVO("1", "测试视频", "https://example.com/cover/1.jpg",
                 183, 12345L, "测试 UP 主", LocalDateTime.of(2026, 11, 20, 21, 30));
-        when(videoService.pageVideos(any(VideoPageQuery.class)))
+        when(videoService.pageVideos(any(VideoPageQuery.class), any()))
                 .thenReturn(new PageResult<>(List.of(item), 1, 12, 1, false));
 
         mockMvc.perform(get("/api/videos"))
@@ -58,7 +58,7 @@ class VideoControllerTest {
 
     @Test
     void listVideos_shouldBindSearchAndFilterParams() throws Exception {
-        when(videoService.pageVideos(any(VideoPageQuery.class)))
+        when(videoService.pageVideos(any(VideoPageQuery.class), any()))
                 .thenReturn(new PageResult<>(List.of(), 2, 12, 0, false));
 
         mockMvc.perform(get("/api/videos")
@@ -69,7 +69,7 @@ class VideoControllerTest {
                 .andExpect(status().isOk());
 
         ArgumentCaptor<VideoPageQuery> captor = ArgumentCaptor.forClass(VideoPageQuery.class);
-        verify(videoService).pageVideos(captor.capture());
+        verify(videoService).pageVideos(captor.capture(), any());
         assertThat(captor.getValue().getKeyword()).isEqualTo(" Java ");
         assertThat(captor.getValue().getCategoryId()).isEqualTo(3L);
         assertThat(captor.getValue().getSort()).isEqualTo("latest");

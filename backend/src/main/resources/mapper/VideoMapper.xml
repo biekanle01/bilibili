@@ -11,37 +11,45 @@
     </update>
 
     <select id="searchVideos" resultType="com.example.backend.entity.Video">
-        SELECT id,
-               title,
-               cover_url,
-               video_url,
-               duration_sec,
-               play_count,
-               up_name,
-               category_id,
-               description,
-               created_at,
-               is_deleted
-        FROM video
-        WHERE is_deleted = 0
-          AND processing_status = 'COMPLETED'
+        SELECT v.id,
+               v.title,
+               v.cover_url,
+               v.video_url,
+               v.duration_sec,
+               v.play_count,
+               v.up_name,
+               v.category_id,
+               v.description,
+               v.created_at,
+               v.is_deleted
+        FROM video v
+        WHERE v.is_deleted = 0
+          AND v.processing_status = 'COMPLETED'
         <if test="keyword != null and keyword != ''">
-            AND (title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
-                OR description LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
-                OR up_name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/')
+            AND (v.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
+                OR v.description LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/'
+                OR v.up_name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '/')
         </if>
         <if test="categoryId != null">
-            AND category_id = #{categoryId}
+            AND v.category_id = #{categoryId}
+        </if>
+        <if test="viewerId != null">
+            AND (v.user_id IS NULL
+                OR NOT EXISTS (SELECT 1
+                               FROM user_mute m
+                               WHERE m.muter_id = #{viewerId}
+                                 AND m.muted_id = v.user_id
+                                 AND m.is_deleted = 0))
         </if>
         <choose>
             <when test="sort == 'most_played'">
-                ORDER BY play_count DESC, id DESC
+                ORDER BY v.play_count DESC, v.id DESC
             </when>
             <when test="sort == 'recommend'">
-                ORDER BY created_at DESC, id DESC
+                ORDER BY v.created_at DESC, v.id DESC
             </when>
             <otherwise>
-                ORDER BY created_at DESC, id DESC
+                ORDER BY v.created_at DESC, v.id DESC
             </otherwise>
         </choose>
     </select>

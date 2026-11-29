@@ -31,11 +31,13 @@ public interface VideoMapper extends BaseMapper<Video> {
      * @param keyword    已转义的搜索关键词，null 表示不搜索
      * @param categoryId 分类 ID，null 表示不筛选
      * @param sort       排序方式：recommend / latest / most_played
+     * @param viewerId   当前访问者 ID，null 表示匿名；用于过滤访问者已屏蔽用户的视频
      */
     Page<Video> searchVideos(Page<Video> page,
                              @Param("keyword") String keyword,
                              @Param("categoryId") Long categoryId,
-                             @Param("sort") String sort);
+                             @Param("sort") String sort,
+                             @Param("viewerId") Long viewerId);
 
     /**
      * 查询可处理视频：待处理，或失败但未超过最大尝试次数且已过重试间隔。

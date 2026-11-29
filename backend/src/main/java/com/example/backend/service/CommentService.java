@@ -10,7 +10,12 @@ import com.example.backend.vo.PageResult;
  */
 public interface CommentService {
 
-    PageResult<CommentVO> pageComments(long videoId, int page, int size);
+    /**
+     * 分页查询评论。
+     *
+     * @param viewerId 当前访问者 ID，匿名访问传 null；用于过滤访问者已屏蔽用户的评论
+     */
+    PageResult<CommentVO> pageComments(long videoId, int page, int size, Long viewerId);
 
     CommentVO createComment(long videoId, long userId, CreateCommentRequest request);
 

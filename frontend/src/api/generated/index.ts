@@ -1,5 +1,6 @@
 export * from './admin-danmaku-report/admin-danmaku-report';
 export * from './auth/auth';
+export * from './block/block';
 export * from './category/category';
 export * from './comment/comment';
 export * from './danmaku/danmaku';
@@ -8,6 +9,7 @@ export * from './favorite-folder/favorite-folder';
 export * from './follow/follow';
 export * from './history/history';
 export * from './like/like';
+export * from './mute/mute';
 export * from './notification/notification';
 export * from './profile/profile';
 export * from './space/space';

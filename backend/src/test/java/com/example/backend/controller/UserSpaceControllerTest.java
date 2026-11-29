@@ -75,7 +75,7 @@ class UserSpaceControllerTest {
     void listUserVideos_shouldReturnPagedVideos() throws Exception {
         VideoListItemVO item = new VideoListItemVO("3", "视频三", "https://example.com/cover/3.jpg",
                 120, 100L, "UP 主", LocalDateTime.of(2026, 11, 29, 10, 0));
-        when(spaceService.pageUserVideos(2L, 1, 10))
+        when(spaceService.pageUserVideos(2L, 1, 10, null))
                 .thenReturn(new PageResult<>(List.of(item), 1, 10, 1, false));
 
         mockMvc.perform(get("/api/users/2/videos"))
@@ -83,7 +83,7 @@ class UserSpaceControllerTest {
                 .andExpect(jsonPath("$.data.list[0].id").value("3"))
                 .andExpect(jsonPath("$.data.total").value(1));
 
-        verify(spaceService).pageUserVideos(2L, 1, 10);
+        verify(spaceService).pageUserVideos(2L, 1, 10, null);
     }
 
     @Test
@@ -95,7 +95,7 @@ class UserSpaceControllerTest {
 
     private SpaceProfileVO profile(boolean followed, boolean self) {
         return new SpaceProfileVO("2", "UP 主", "https://example.com/avatar.jpg", "简介",
-                LocalDateTime.of(2026, 11, 29, 10, 0), 3, 4, 5, followed, self);
+                LocalDateTime.of(2026, 11, 29, 10, 0), 3, 4, 5, followed, self, false, false);
     }
 
     private UsernamePasswordAuthenticationToken authenticated(String userId) {
