@@ -32,7 +32,6 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     label: '用户管理',
     description: '用户检索、详情、封禁与解封',
     icon: Users,
-    planned: true,
   },
   {
     to: '/admin/videos',

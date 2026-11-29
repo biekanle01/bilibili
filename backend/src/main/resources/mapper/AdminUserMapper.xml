@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.backend.mapper.AdminUserMapper">
+
+    <!-- 列表/详情只查询管理员需要的字段，不查询 password_hash -->
+    <sql id="User_List_Columns">
+        u.id,
+        u.username,
+        u.nickname,
+        u.avatar_url,
+        u.role,
+        u.status,
+        u.created_at,
+        (SELECT COUNT(*)
+         FROM video v
+         WHERE v.user_id = u.id
+           AND v.is_deleted = 0) AS video_count
+    </sql>
+
+    <sql id="User_Filters">
+        <where>
+            u.is_deleted = 0
+            <if test="uid != null">
+                AND u.id = #{uid}
+            </if>
+            <if test="nickname != null and nickname != ''">
+                AND u.nickname_normalized LIKE CONCAT('%', #{nickname}, '%') ESCAPE '/'
+            </if>
+            <if test="status != null and status != ''">
+                AND u.status = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="countUsers" resultType="long">
+        SELECT COUNT(*)
+        FROM app_user u
+        <include refid="User_Filters"/>
+    </select>
+
+    <select id="selectUserPage" resultType="com.example.backend.dto.AdminUserRow">
+        SELECT
+        <include refid="User_List_Columns"/>
+        FROM app_user u
+        <include refid="User_Filters"/>
+        <choose>
+            <when test="oldestFirst">
+                ORDER BY u.created_at ASC, u.id ASC
+            </when>
+            <otherwise>
+                ORDER BY u.created_at DESC, u.id DESC
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="selectUserDetail" resultType="com.example.backend.dto.AdminUserDetailRow">
+        SELECT
+        <include refid="User_List_Columns"/>,
+        u.bio,
+        u.ban_reason,
+        u.banned_at,
+        u.banned_by,
+        (SELECT COUNT(*)
+         FROM video_comment c
+         WHERE c.user_id = u.id
+           AND c.is_deleted = 0) AS comment_count,
+        (SELECT COUNT(*)
+         FROM user_follow f
+                  INNER JOIN app_user follower ON follower.id = f.follower_id AND follower.is_deleted = 0
+         WHERE f.following_id = u.id
+           AND f.is_deleted = 0) AS follower_count,
+        (SELECT COUNT(*)
+         FROM user_follow f
+                  INNER JOIN app_user following ON following.id = f.following_id AND following.is_deleted = 0
+         WHERE f.follower_id = u.id
+           AND f.is_deleted = 0) AS following_count,
+        (SELECT admin.nickname
+         FROM app_user admin
+         WHERE admin.id = u.banned_by) AS banned_by_nickname
+        FROM app_user u
+        WHERE u.id = #{id}
+          AND u.is_deleted = 0
+    </select>
+
+    <select id="selectRecentVideos" resultType="com.example.backend.dto.AdminRecentVideoRow">
+        SELECT id,
+               title,
+               cover_url,
+               play_count,
+               processing_status,
+               created_at
+        FROM video
+        WHERE user_id = #{userId}
+          AND is_deleted = 0
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="banUser">
+        UPDATE app_user
+        SET status     = 'BANNED',
+            ban_reason = #{reason},
+            banned_at  = NOW(),
+            banned_by  = #{adminUserId},
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND status = 'ACTIVE'
+          AND is_deleted = 0
+    </update>
+
+    <update id="unbanUser">
+        UPDATE app_user
+        SET status     = 'ACTIVE',
+            ban_reason = NULL,
+            banned_at  = NULL,
+            banned_by  = NULL,
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND status = 'BANNED'
+          AND is_deleted = 0
+    </update>
+
+</mapper>

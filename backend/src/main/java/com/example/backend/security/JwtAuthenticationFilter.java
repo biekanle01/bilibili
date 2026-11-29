@@ -1,6 +1,7 @@
 package com.example.backend.security;
 
 import com.example.backend.common.UserRole;
+import com.example.backend.common.UserStatus;
 import com.example.backend.entity.User;
 import com.example.backend.mapper.UserMapper;
 import io.jsonwebtoken.JwtException;
@@ -54,6 +55,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             long userId = jwtService.parseUserId(token);
             User user = userMapper.selectById(userId);
             if (user == null) {
+                SecurityContextHolder.clearContext();
+                return;
+            }
+            // 账号状态每次请求都从数据库读取：封禁后旧 Token 立即失效，不能绕过状态检查
+            if (UserStatus.BANNED.name().equals(user.getStatus())) {
                 SecurityContextHolder.clearContext();
                 return;
             }

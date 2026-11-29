@@ -10,8 +10,9 @@
 - 管理员弹幕举报分页、筛选、详情与审核。
 - 审核成立时逻辑删除弹幕，驳回时保留。
 - 审核并发控制与审核信息记录。
+- 管理员用户管理：全站用户分页/搜索/筛选、用户详情、封禁与解封、操作记录（F-28）。
 
-不包含：用户管理、视频审核、评论与弹幕全局管理、举报全量管理、操作审计、可视化角色授权。
+不包含：视频审核、评论与弹幕全局管理、举报统计、举报全量管理、全站审计日志、可视化角色授权、管理员角色体系管理。
 
 ## 2. 技术选型
 
@@ -80,11 +81,22 @@
   - 未登录跳登录并携带回跳地址。
   - 非管理员展示“无权访问”。
 - `/admin/administrators` 额外由 `SuperAdminRouteGuard` 限制为 `SUPER_ADMIN`；后端同步限制接口。
-- 用户管理、视频管理、评论与弹幕管理为标注“待开放”的占位页；举报管理复用弹幕举报审核页面。
+- 用户管理已由 F-28 实现（见 3.6），路由 `/admin/users`、`/admin/users/:id` 使用真实页面；视频管理、评论与弹幕管理仍为标注“待开放”的占位页；举报管理复用弹幕举报审核页面。
 - Header“管理后台”入口仅管理员可见。
 - 列表支持状态筛选、关键词搜索、URL 状态同步、分页、加载/空态/错误重试；桌面表格 + 移动卡片。
 - 详情展示举报人、弹幕、视频、原因与审核信息；`PENDING` 时可填写备注并提交“举报成立/驳回”，使用 `AlertDialog` 二次确认。
 - 前端守卫只用于入口隐藏和误入拦截，最终权限以后端为准。
+
+### 3.6 用户管理（F-28）
+
+- 路由 `/admin/users`、`/admin/users/:id` 复用 `AdminRouteGuard`，未新建 Layout/登录系统。
+- 列表服务端分页，支持 UID 精确搜索、昵称模糊搜索（与昵称写入口径一致：NFKC + 空白折叠 + 小写）、状态筛选与注册时间排序。
+- 详情展示现有资料与统计（投稿/评论/粉丝/关注）以及最近 10 条投稿，不查询 `password_hash`。
+- 封禁/解封使用 `AlertDialog` 二次确认；封禁原因必填（≤500），解封原因可选；操作管理员取自 `Authentication`。
+- 管理员账号受保护，不允许封禁（403）；重复封禁/解封 409。
+- 封禁状态每次请求从数据库读取，`JwtAuthenticationFilter` 对 `BANNED` 用户清空认证上下文，旧 JWT 立即失效；登录接口也会拒绝封禁账号。
+- 封禁/解封与 `user_admin_operation` 写入在同一事务内，不删除用户任何内容数据。
+- 当前仅支持永久封禁，未实现封禁期限与到期自动解封。
 
 ## 4. 前后端职责
 
@@ -95,6 +107,7 @@
 | 举报列表/详情 | 筛选、搜索、分页、详情展示 | JOIN 查询、分页、详情 |
 | 审核 | 二次确认、提交结果与备注 | 校验、条件更新、同事务删除弹幕 |
 | 审计信息 | 展示审核人/时间/备注 | 写入 `reviewer_user_id`/`reviewed_at`/`review_note` |
+| 用户管理 | 分页搜索、详情统计、封禁/解封二次确认 | 条件更新 `app_user.status`、事务写 `user_admin_operation`、封禁状态参与鉴权 |
 
 ## 5. 数据流
 
@@ -133,6 +146,8 @@ sequenceDiagram
   - UNIQUE `(danmaku_id, reporter_user_id)`
   - INDEX `(status, created_at, id)`、`(danmaku_id, status)`、`(reason)`
 - `video_danmaku`：审核成立时按既有逻辑删除规范置 `is_deleted = 1`。
+- `app_user.status`：`ACTIVE` / `BANNED`（`V22`），附 `ban_reason`、`banned_at`、`banned_by`。
+- `user_admin_operation`：`admin_user_id`、`target_user_id`、`operation_type`（`BAN`/`UNBAN`）、`reason`、`created_at`，只追加不删除。
 
 完整定义见 [database.md](../database.md)。
 
@@ -145,24 +160,29 @@ sequenceDiagram
 | GET | `/api/admin/danmaku-reports` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 举报分页与筛选 |
 | GET | `/api/admin/danmaku-reports/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 举报详情 |
 | PUT | `/api/admin/danmaku-reports/{id}/review` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 审核 |
+| GET | `/api/admin/users` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 用户分页、搜索、状态筛选与排序 |
+| GET | `/api/admin/users/{id}` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 用户详情与最近投稿 |
+| POST | `/api/admin/users/{id}/ban` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 封禁用户 |
+| POST | `/api/admin/users/{id}/unban` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 解封用户 |
+| GET | `/api/admin/users/{id}/operations` | ROLE_ADMIN / ROLE_SUPER_ADMIN | 用户操作记录分页 |
 
-完整参数、VO 字段与错误码见 [api.md](../api.md) §3.12。
+完整参数、VO 字段与错误码见 [api.md](../api.md) §3.12–§3.14。
 
 ## 8. 代码入口
 
 | 层 | 文件 |
 |---|---|
-| Controller | `controller/AdminDanmakuReportController.java`、`controller/AdminDashboardController.java`、`controller/AdminAdministratorController.java` |
-| Service | `service/AdminDanmakuReportService.java`、`AdminDashboardService.java`、`AdminAdministratorService.java` 及对应 `service/impl/` |
+| Controller | `controller/AdminDanmakuReportController.java`、`controller/AdminDashboardController.java`、`controller/AdminAdministratorController.java`、`controller/AdminUserController.java` |
+| Service | `service/AdminDanmakuReportService.java`、`AdminDashboardService.java`、`AdminAdministratorService.java`、`AdminUserService.java` 及对应 `service/impl/` |
 | 安全 | `config/SecurityConfig.java`、`security/JwtAuthenticationFilter.java`、`security/RestAccessDeniedHandler.java`、`security/RestAuthenticationEntryPoint.java` |
-| 角色/状态 | `common/UserRole.java`、`common/DanmakuReportStatus.java`、`common/ErrorCode.java` |
-| 数据 | `entity/VideoDanmakuReport.java`、`mapper/VideoDanmakuReportMapper.java`、`resources/mapper/VideoDanmakuReportMapper.xml`、`mapper/AdminDashboardMapper.java`、`resources/mapper/AdminDashboardMapper.xml` |
-| DTO/VO | `dto/DanmakuReportQuery.java`、`dto/AdminDanmakuReportRow.java`、`dto/AdminDashboardStatisticsRow.java`、`dto/AdminRecentUserRow.java`、`dto/AdminRecentVideoRow.java`、`dto/ReviewDanmakuReportRequest.java`、`vo/AdminDanmakuReportVO.java`、`vo/AdminDashboardVO.java`、`vo/AdminAccountVO.java` |
-| 迁移/脚本 | `db/migration/V17__add_danmaku_report_moderation.sql`、`db/admin/grant-admin.sql`、`db/admin/grant-super-admin.sql` |
+| 角色/状态 | `common/UserRole.java`、`common/UserStatus.java`、`common/AdminUserOperationType.java`、`common/DanmakuReportStatus.java`、`common/ErrorCode.java` |
+| 数据 | `entity/VideoDanmakuReport.java`、`mapper/VideoDanmakuReportMapper.java`、`entity/UserAdminOperation.java`、`mapper/AdminDashboardMapper.java`、`mapper/AdminUserMapper.java`、`mapper/UserAdminOperationMapper.java` 及对应 XML |
+| DTO/VO | `dto/DanmakuReportQuery.java`、`dto/AdminDanmakuReportRow.java`、`dto/AdminDashboardStatisticsRow.java`、`dto/AdminRecentUserRow.java`、`dto/AdminRecentVideoRow.java`、`dto/ReviewDanmakuReportRequest.java`、`dto/AdminUserQuery.java`、`dto/BanUserRequest.java`、`dto/UnbanUserRequest.java`、`vo/AdminDanmakuReportVO.java`、`vo/AdminDashboardVO.java`、`vo/AdminAccountVO.java`、`vo/AdminUser*.java` |
+| 迁移/脚本 | `db/migration/V17__add_danmaku_report_moderation.sql`、`db/migration/V22__add_user_ban_and_admin_operation.sql`、`db/admin/grant-admin.sql`、`db/admin/grant-super-admin.sql` |
 | 前端守卫 | `frontend/src/components/admin/AdminRouteGuard.tsx`、`SuperAdminRouteGuard.tsx` |
 | 前端布局 | `frontend/src/layouts/AdminLayout.tsx` |
-| 前端页面 | `frontend/src/pages/admin/AdminDashboardPage.tsx`、`AdminPlaceholderPage.tsx`、`AdminAdministratorsPage.tsx`、`AdminDanmakuReportsPage.tsx`、`AdminDanmakuReportDetailPage.tsx` |
-| 前端逻辑 | `frontend/src/lib/admin-role.ts`、`frontend/src/lib/admin-nav.ts`、`frontend/src/lib/admin-report-state.ts`、`frontend/src/api/admin-dashboard.ts` |
+| 前端页面 | `frontend/src/pages/admin/AdminDashboardPage.tsx`、`AdminPlaceholderPage.tsx`、`AdminAdministratorsPage.tsx`、`AdminDanmakuReportsPage.tsx`、`AdminDanmakuReportDetailPage.tsx`、`AdminUsersPage.tsx`、`AdminUserDetailPage.tsx` |
+| 前端逻辑 | `frontend/src/lib/admin-role.ts`、`admin-nav.ts`、`admin-report-state.ts`、`admin-user-state.ts`、`frontend/src/api/admin-dashboard.ts`、`frontend/src/api/admin-users.ts` |
 | 入口 | `frontend/src/layouts/RootLayout.tsx`、`frontend/src/router/index.tsx` |
 
 ## 9. 模块依赖
@@ -177,7 +197,9 @@ sequenceDiagram
 - 只有 `USER` / `ADMIN` / `SUPER_ADMIN` 单值角色，无独立角色表、权限表、审计表。
 - 管理员与超级管理员需要运维分别执行 `grant-admin.sql` / `grant-super-admin.sql`，应用不自动执行，脚本不建号、不含密码。
 - 无可视化授权/撤销、无角色变更审计。
-- 管理后台仅完成基础框架：用户管理、视频管理、评论与弹幕管理、举报全量管理与操作审计未实现。
+- 管理后台已具备基础框架与用户管理；视频管理、评论与弹幕管理、举报全量管理与全站审计日志未实现。
+- 用户管理当前仅支持永久封禁，无封禁期限、到期自动解封与封禁通知。
+- 用户管理操作记录表独立于全站审计系统，后续可迁移或扩展为统一审计。
 - 普通用户举报入口已由 F-19 补齐（弹幕列表举报按钮与举报 Dialog）；举报人身份由 JWT 确定。
 - 后端 `reason` 仍为自由文本；前端 F-19 提供六类固定选项，未做后端枚举约束，`reason` 筛选为精确匹配。
 - `V17` 只修改 `status` 注释，未转换历史 `ACCEPTED` 数据；是否存在待核实。
@@ -189,4 +211,5 @@ sequenceDiagram
 - 修改审核状态枚举需同步 `DanmakuReportStatus`、数据库注释/数据迁移、前端展示与测试。
 - `APPROVED` 的删除逻辑与弹幕模块共享逻辑删除规范，修改时需同时检查 `VideoDanmakuMapper` 与弹幕查询。
 - 增加审核通知需要接入通知模块的事件发布。
-- 不要修改已应用的 `V17` 迁移；新增审核字段或角色扩展走 `V18+`。
+- 不要修改已应用的 `V17`/`V22` 迁移；新增审核字段、用户管理字段或角色扩展走 `V23+`。
+- 封禁状态与角色共用 `/api/admin/**` 鉴权边界；扩展为封禁期限时需同时调整 `JwtAuthenticationFilter`、`AdminUserMapper` 的条件更新与前端状态展示。

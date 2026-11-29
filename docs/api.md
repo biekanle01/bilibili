@@ -85,6 +85,7 @@
 
 - `/api/admin/**` 要求 `ROLE_ADMIN` 或 `ROLE_SUPER_ADMIN`；`/api/admin/administrators/**` 仅要求 `ROLE_SUPER_ADMIN`。
 - JWT 只保存 `userId`；`JwtAuthenticationFilter` 每次请求从 `app_user.role` 重建权限：所有用户授予 `ROLE_USER`，`ADMIN` 额外授予 `ROLE_ADMIN`，`SUPER_ADMIN` 同时授予 `ROLE_ADMIN` 与 `ROLE_SUPER_ADMIN`。
+- 同一过滤器每次请求读取 `app_user.status`：`BANNED` 用户清空认证上下文，受保护接口返回 401，旧 JWT 立即失效；登录接口在密码正确后拒绝封禁账号，返回 403。
 - 未登录返回 401 / `40101`；已登录无权限返回 403 / `40301`。请求参数、请求体或 JWT 内容不能改变服务端角色。
 
 ## 3. 接口分类
@@ -245,7 +246,21 @@ Controller：`controller/AdminDashboardController.java`、`controller/AdminAdmin
 
 统计使用一条聚合 SQL 返回六项指标，最近用户与最近视频各一条查询；不返回密码哈希、JWT 等敏感字段。
 
-### 3.14 文档与健康检查
+### 3.14 管理员用户管理
+
+Controller：`controller/AdminUserController.java`
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/users` | ROLE_ADMIN | 用户分页；`page,size,uid?,nickname?,status?,sort?`；`status` 为 `ACTIVE`/`BANNED`，`sort` 为 `LATEST`/`OLDEST` |
+| GET | `/api/admin/users/{id}` | ROLE_ADMIN | 用户详情，含投稿/评论/粉丝/关注统计、最近 10 条投稿与最近封禁信息 |
+| POST | `/api/admin/users/{id}/ban` | ROLE_ADMIN | 封禁；body `{reason}` 必填且 ≤ 500 字符 |
+| POST | `/api/admin/users/{id}/unban` | ROLE_ADMIN | 解封；body `{reason?}` 可选 |
+| GET | `/api/admin/users/{id}/operations` | ROLE_ADMIN | 该用户操作记录分页；`page,size` |
+
+操作管理员 ID 取自 JWT 认证上下文，请求体不接受管理员字段。管理员账号不可被封禁（403）；重复封禁/解封返回 409；目标用户不存在返回 404。当前仅支持永久封禁。
+
+### 3.15 文档与健康检查
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|

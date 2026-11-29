@@ -8,6 +8,8 @@ import AdminDashboardPage from '@/pages/admin/AdminDashboardPage'
 import AdminDanmakuReportDetailPage from '@/pages/admin/AdminDanmakuReportDetailPage'
 import AdminDanmakuReportsPage from '@/pages/admin/AdminDanmakuReportsPage'
 import AdminPlaceholderPage from '@/pages/admin/AdminPlaceholderPage'
+import AdminUserDetailPage from '@/pages/admin/AdminUserDetailPage'
+import AdminUsersPage from '@/pages/admin/AdminUsersPage'
 import FavoritesPage from '@/pages/FavoritesPage'
 import HistoryPage from '@/pages/HistoryPage'
 import HomePage from '@/pages/HomePage'
@@ -50,16 +52,8 @@ export const router = createBrowserRouter([
             element: <AdminLayout />,
             children: [
               { index: true, element: <AdminDashboardPage /> },
-              {
-                path: 'users',
-                element: (
-                  <AdminPlaceholderPage
-                    title="用户管理"
-                    description="用户检索、详情、封禁与解封"
-                    features={['用户搜索与筛选', '用户详情与行为概览', '封禁与解封', '管理员操作记录']}
-                  />
-                ),
-              },
+              { path: 'users', element: <AdminUsersPage /> },
+              { path: 'users/:id', element: <AdminUserDetailPage /> },
               {
                 path: 'videos',
                 element: (

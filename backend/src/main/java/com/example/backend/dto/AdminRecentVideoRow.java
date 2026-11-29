@@ -5,7 +5,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 管理首页最近投稿行，联表带出投稿人昵称，避免 N+1。
+ * 管理端最近投稿行：管理首页联表带出投稿人昵称，用户详情带出播放量，避免 N+1。
  */
 @Data
 public class AdminRecentVideoRow {
@@ -15,6 +15,8 @@ public class AdminRecentVideoRow {
     private String title;
 
     private String coverUrl;
+
+    private Long playCount;
 
     private String processingStatus;
 

@@ -6,6 +6,7 @@ import com.example.backend.common.ErrorCode;
 import com.example.backend.common.ProfileValidation;
 import com.example.backend.common.SensitiveWordChecker;
 import com.example.backend.common.UserRole;
+import com.example.backend.common.UserStatus;
 import com.example.backend.dto.LoginRequest;
 import com.example.backend.dto.RegisterRequest;
 import com.example.backend.entity.User;
@@ -36,6 +37,7 @@ public class AuthServiceImpl implements AuthService {
     private static final Pattern PASSWORD_PATTERN = Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d)[\\x21-\\x7E]{8,32}$");
     private static final String LOGIN_FAILED = "用户名或密码错误";
     private static final String UNAUTHORIZED_MESSAGE = "未登录或登录已过期";
+    private static final String ACCOUNT_BANNED = "账号已被封禁，如有疑问请联系管理员";
     private static final String USERNAME_EXISTS = "用户名已存在";
     private static final String NICKNAME_EXISTS = "nickname: 昵称已被占用";
     private static final String NICKNAME_SENSITIVE = "nickname: 昵称包含敏感词";
@@ -77,6 +79,7 @@ public class AuthServiceImpl implements AuthService {
         user.setNickname(nickname);
         user.setNicknameNormalized(nicknameNormalized);
         user.setRole(UserRole.USER.name());
+        user.setStatus(UserStatus.ACTIVE.name());
         user.setIsDeleted(0);
         user.setVersion(0);
         try {
@@ -107,6 +110,9 @@ public class AuthServiceImpl implements AuthService {
         }
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, LOGIN_FAILED);
+        }
+        if (UserStatus.BANNED.name().equals(user.getStatus())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, ACCOUNT_BANNED);
         }
         return buildAuth(user);
     }

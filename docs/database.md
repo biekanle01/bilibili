@@ -5,8 +5,8 @@
 - 数据库：MySQL 8.4（`docker-compose.yml`）
 - 数据库名：`bilibili`
 - 迁移目录：`backend/src/main/resources/db/migration/`
-- 当前最新迁移：`V17`
-- 下一次可用版本：`V18`
+- 当前最新迁移：`V22`
+- 下一次可用版本：`V23`
 
 ## 1. 全局约定
 
@@ -26,7 +26,7 @@
 | 表 | 用途 | 引入迁移 |
 |---|---|---|
 | `video` | 视频元数据、播放量、分类、处理状态 | `V1`（`V3`/`V9`/`V11`/`V14`/`V15` 扩展） |
-| `app_user` | 用户账号、资料、角色 | `V4`（`V6`/`V14`/`V17` 扩展） |
+| `app_user` | 用户账号、资料、角色、账号状态 | `V4`（`V6`/`V14`/`V17`/`V22` 扩展） |
 | `video_comment` | 视频评论与回复关系 | `V5`（`V16` 扩展 `parent_comment_id`） |
 | `video_like` | 视频点赞关系 | `V7` |
 | `video_favorite` | 视频收藏关系 | `V8`（`V18` 增加 `folder_id`） |
@@ -38,6 +38,11 @@
 | `video_watch_history` | 观看历史与进度 | `V13` |
 | `user_follow` | 用户关注关系 | `V14` |
 | `user_notification` | 站内通知 | `V16` |
+| `video_comment_mention` | 评论 @ 用户关系 | `V19` |
+| `user_block` | 用户拉黑关系 | `V20` |
+| `user_mute` | 用户内容屏蔽关系 | `V20` |
+| `video_quality` | 视频多清晰度版本 | `V21` |
+| `user_admin_operation` | 管理员封禁/解封操作记录 | `V22` |
 
 另有 Flyway 自管表 `flyway_schema_history`，不属于业务表。
 
@@ -67,6 +72,7 @@ erDiagram
     video_upload_task |o--o| video : "video_id 发布结果"
     video_comment ||--o{ video_comment : "parent_comment_id 自引用"
     video_danmaku ||--o{ video_danmaku_report : "danmaku_id"
+    app_user ||--o{ user_admin_operation : "admin_user_id / target_user_id"
 ```
 
 以上为逻辑关系，数据库中没有物理外键。
@@ -121,9 +127,13 @@ erDiagram
 | `avatar_url` | VARCHAR(500) | NULL | 头像地址 |
 | `bio` | VARCHAR(200) | NULL | 个人简介；资料页可编辑，最多 200 字符 |
 | `role` | VARCHAR(20) | NOT NULL DEFAULT 'USER' | `USER` / `ADMIN` / `SUPER_ADMIN`（F-27 扩展取值，无结构变更） |
+| `status` | VARCHAR(20) | NOT NULL DEFAULT 'ACTIVE' | 账号状态：`ACTIVE` / `BANNED`（`V22`） |
+| `ban_reason` / `banned_at` / `banned_by` | VARCHAR(500) / DATETIME / BIGINT | NULL | 最近一次封禁原因、时间与操作管理员（`V22`） |
 | `version` | INT | NOT NULL DEFAULT 0 | 资料乐观锁 |
 | `created_at` / `updated_at` | DATETIME | NOT NULL | 时间 |
 | `is_deleted` | TINYINT | NOT NULL DEFAULT 0 | 逻辑删除 |
+
+索引：`idx_app_user_status_created(status, created_at DESC, id DESC)`（`V22`，管理员列表状态筛选与注册时间排序）。
 
 ### 4.3 `video_comment`
 
@@ -229,6 +239,41 @@ erDiagram
 - 每个用户一个默认收藏夹，名称固定「默认收藏夹」；默认夹不可删除、不可重命名。
 - `video_favorite.folder_id` 指向本表，删除普通收藏夹时其收藏迁移到默认收藏夹。
 
+### 4.14 `user_admin_operation`
+
+管理员用户管理操作记录，只追加，不物理删除、不逻辑删除。
+
+| 字段 | 类型 | 约束/默认 | 含义 |
+|---|---|---|---|
+| `id` | BIGINT | PK | 主键 |
+| `admin_user_id` | BIGINT | NOT NULL | 操作管理员 ID |
+| `target_user_id` | BIGINT | NOT NULL | 被操作用户 ID |
+| `operation_type` | VARCHAR(20) | NOT NULL | `BAN` / `UNBAN` |
+| `reason` | VARCHAR(500) | NULL | 操作原因（封禁必填，解封可选） |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 操作时间 |
+
+索引：`idx_user_admin_operation_target(target_user_id, created_at DESC, id DESC)`、`idx_user_admin_operation_admin(admin_user_id, created_at, id)`。
+
+### 4.15 `video_quality`
+
+视频多清晰度版本记录（F-26），每个视频按原始分辨率生成 360P/480P/720P/1080P，历史视频无记录时继续使用 `video.video_url` 单文件播放。
+
+| 字段 | 类型 | 约束/默认 | 含义 |
+|---|---|---|---|
+| `id` | BIGINT | PK | 主键 |
+| `video_id` | BIGINT | NOT NULL | 视频 ID |
+| `quality_label` | VARCHAR(20) | NOT NULL | 清晰度标识：`360P`/`480P`/`720P`/`1080P` |
+| `quality_rank` | INT | NOT NULL | 清晰度排序，数值越大越清晰 |
+| `width` / `height` | INT | NOT NULL | 该版本像素宽高 |
+| `object_key` | VARCHAR(255) | NULL | MinIO 对象 Key（`videos/quality/{videoId}/{label}.mp4`） |
+| `video_url` | VARCHAR(500) | NULL | 播放地址 |
+| `file_size` | BIGINT | NULL | 文件大小（字节） |
+| `status` | VARCHAR(20) | NOT NULL DEFAULT 'PENDING' | `PENDING`/`PROCESSING`/`COMPLETED`/`FAILED` |
+| `error_message` | VARCHAR(1000) | NULL | 转码失败原因 |
+| `created_at` / `updated_at` | DATETIME | NOT NULL | 时间 |
+
+索引：UNIQUE `uk_video_quality_label(video_id, quality_label)`；`idx_video_quality_video(video_id, status, quality_rank DESC)`。
+
 ## 5. Flyway 迁移历史
 
 | 版本 | 文件 | 内容 |
@@ -251,10 +296,14 @@ erDiagram
 | `V16` | `create_user_notification_and_comment_reply` | `user_notification`、`video_comment.parent_comment_id` |
 | `V17` | `add_danmaku_report_moderation` | `app_user.role`、举报审核字段、`APPROVED` 注释、原因索引 |
 | `V18` | `create_user_favorite_folder` | `user_favorite_folder`、历史用户默认夹、`video_favorite.folder_id` 回填 |
+| `V19` | `create_video_comment_mention` | `video_comment_mention` 评论 @ 用户关系 |
+| `V20` | `create_user_block_and_mute` | `user_block`、`user_mute` |
+| `V21` | `create_video_quality` | `video_quality` 表、`(video_id, quality_label)` 唯一键、清晰度查询索引 |
+| `V22` | `add_user_ban_and_admin_operation` | `app_user.status`、封禁信息、状态索引、`user_admin_operation` |
 
 约束：
 
-- 已应用迁移不可修改；结构变更只能追加 `V19+`。
+- 已应用迁移不可修改；结构变更只能追加 `V23+`。
 - 含数据回填的迁移（`V6`/`V9`/`V11`/`V14`/`V18`）重放依赖当时数据状态。
 - 不要为了文档整理新增迁移。
 
@@ -270,6 +319,7 @@ erDiagram
 | 通知 → 用户/视频 | 触发方写 ID；查询 `LEFT JOIN app_user` | 关联对象删除后通知保留 |
 | 举报审核 | 条件更新 `WHERE status='PENDING'`，同事务删除弹幕 | 历史举报不删除、不级联 |
 | 角色 | 注册固定 `USER`；运维执行 `grant-admin.sql` / `grant-super-admin.sql`；每次请求读库 | 无角色变更审计 |
+| 账号封禁 | `app_user.status` 条件更新；JWT 过滤器每次请求读库；封禁/解封同事务写 `user_admin_operation` | 当前无封禁期限与自动解封 |
 | 唯一性 | 各 `uk_*` 唯一索引 | — |
 | 计数 | `play_count` 原子自增；点赞/收藏/关注实时 COUNT | 不同计数策略并存 |
 

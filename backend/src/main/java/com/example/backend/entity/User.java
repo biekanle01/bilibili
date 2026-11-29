@@ -37,6 +37,17 @@ public class User {
      */
     private String role;
 
+    /**
+     * 账号状态：ACTIVE/BANNED，默认 ACTIVE，仅由管理员用户管理接口维护。
+     */
+    private String status;
+
+    private String banReason;
+
+    private LocalDateTime bannedAt;
+
+    private Long bannedBy;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
