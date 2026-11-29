@@ -15,7 +15,7 @@
 | 当前状态 | 均已实现 |
 | 关联 Git Commit | `6274d26`（F-12，15 文件 +1772）；`3c8f076`（F-11，38 文件 +1403）；`cba998f`（F-11→F-12 分支合并）；`58e3a7d`/`d0a2bba`（合入 master）；`8cea42a`（合并后文档修正） |
 | 关联数据库迁移 | `V11__add_video_processing_fields.sql` |
-| 关联技术文档 | [implemented-features.md](../../implemented-features.md) §17、§18；[roadmap.md](../../roadmap.md)（F-12 基线 211/141 测试记录） |
+| 关联技术文档 | [implemented-features.md](../../../implemented-features.md) §17、§18；[roadmap.md](../../roadmap.md)（F-12 基线 211/141 测试记录） |
 
 ## 2. 阶段目标与业务背景
 

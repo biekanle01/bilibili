@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 项目 | 复刻 B 站 MVP（前后端分离） |
+| 项目 | 哔哩哔哩（Bilibili，前后端分离） |
 | 文档类型 | 已实现功能清单（唯一项目文档） |
 | 更新日期 | 2026-11-29 |
 | 技术栈 | Spring Boot 4.2 + MyBatis-Plus + MySQL 8 + Flyway / React 19 + Vite 8 + TypeScript + TanStack Query + Orval |
@@ -31,6 +31,8 @@
 | F-14 | 观看历史 | 已完成 | 登录用户自动记录/更新观看进度、服务端历史跨设备恢复、观看历史分页页、继续观看、删除单条与清空、匿名用户沿用本地进度记忆 |
 | F-15 | UP 主主页与关注系统 | 已完成 | 公开个人主页、UP 主投稿分页、关注/取消关注、我的关注、我的粉丝、视频与评论入口、上传任务自动清理调度 |
 | F-16 | 个人投稿管理 | 已完成 | 我的投稿分页/状态筛选/标题搜索、投稿标题/简介/分类编辑、投稿删除与媒体清理、处理状态展示与自动刷新 |
+| F-17 | 站内通知 | 已完成 | 点赞/评论/回复/关注四类通知、事务提交后创建通知（afterCommit 回调内同步执行，失败仅记日志不影响主流程）、未读徽标与 60 秒轮询、通知分页、单条与全部已读、评论回复与评论定位 |
+| F-18 | 弹幕举报审核 | 已完成（MVP） | `app_user.role` 最小角色体系、管理员举报分页/筛选/详情、审核成立/驳回、成立后逻辑删除弹幕、条件更新防并发、`/admin` 管理页与入口 |
 
 ---
 
@@ -120,7 +122,7 @@
 - 三态：`ANONYMOUS` / `RESTORING` / `AUTHENTICATED`。
 - Token 存 `localStorage`，Key 为 `bilibili_token`；刷新页面调用 `/api/users/me` 恢复。
 - Header：恢复中显示固定占位；未登录显示“登录 / 注册”；已登录显示昵称与退出登录。
-- 401 清理白名单：仅 `/users/**`，以及评论 POST/DELETE；登录、注册、视频 GET 的 401 不清登录态。
+- 401 清理白名单：`/users/**`、`/notifications/**`，以及评论 POST/DELETE、视频上传、点赞、收藏写方法（F-17 补充通知；弹幕发送与历史上报 POST 仍不在白名单）；登录、注册、视频 GET 的 401 不清登录态。
 - 登录成功后按 `redirect` 参数安全回跳，拦截 `//host`、`javascript:` 等开放重定向。
 
 ---
@@ -132,13 +134,14 @@
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | GET | `/api/videos/{videoId}/comments?page=1&size=10` | 无 | 评论分页，最新在前，`size` 1–50 |
-| POST | `/api/videos/{videoId}/comments` | Bearer JWT | 发表评论，body `{ "content": "..." }` |
+| POST | `/api/videos/{videoId}/comments` | Bearer JWT | 发表评论，body `{ "content": "...", "parentId": 可选 }`；`parentId` 由 F-17 新增 |
 | DELETE | `/api/comments/{commentId}` | Bearer JWT | 仅作者可删除，逻辑删除 |
 
 ### 5.2 规则
 
 - 内容 `trim` 后 1–500 字符，纯文本，禁止纯空白。
 - 评论不冗余昵称，列表按 `user_id` 批量查询作者；作者缺失显示“已注销用户”。
+- 回复：`parentId` 必须是同一视频下未删除的评论，否则 400 / `40001`；`CommentVO` 新增 `parentId`、`parentNickname`，列表平铺展示“回复 @昵称”。
 - 视频不存在或已删除：404 / `40401`。
 - 非作者删除：403 / `40301`。
 - 未登录写操作：401 / `40101`（公开视频接口不受影响）。
@@ -165,6 +168,8 @@
 | `V13__create_video_watch_history_table.sql` | `video_watch_history` 表、`(user_id, video_id)` 唯一索引、用户最后观看时间联合索引 |
 | `V14__add_video_owner_and_user_follow.sql` | `video.user_id` 与投稿归属回填、`app_user.bio`、用户投稿索引、`user_follow` 表与关注/粉丝索引 |
 | `V15__add_video_management_index.sql` | 我的投稿列表 `(user_id, is_deleted, created_at DESC, id DESC)` 索引 |
+| `V16__create_user_notification_and_comment_reply.sql` | `user_notification` 通知表与接收者分页/未读索引、`video_comment.parent_comment_id` 回复关系 |
+| `V17__add_danmaku_report_moderation.sql` | `app_user.role`、`video_danmaku_report` 的 `reviewer_user_id`/`reviewed_at`/`review_note`、状态注释改为 `PENDING/APPROVED/REJECTED`、`reason` 索引 |
 
 数据表：
 
@@ -182,6 +187,10 @@
 - `video.user_id`：投稿用户 ID；可确认归属的历史上传视频按 `video_upload_task.video_id` 回填，种子视频保留 NULL。
 - `app_user.bio`：个人简介，当前仅用于个人主页展示，未提供编辑入口。
 - `video`：投稿归属 `user_id`；F-16 新增 `(user_id, is_deleted, created_at DESC, id DESC)` 管理列表索引。
+- `app_user.role`（V17）：`VARCHAR(20) NOT NULL DEFAULT 'USER'`，取值 `USER` / `ADMIN`；注册固定写入 `USER`，首次管理员由非 Flyway 脚本手动提升。
+- `video_comment.parent_comment_id`（V16）：可空；顶层评论为 `NULL`，回复评论指向被回复评论主键；未新增索引，父评论按主键批量读取。
+- `user_notification`（V16）：接收者、触发用户、通知类型、关联对象类型与 ID、关联视频 ID、内容摘要、已读标记、时间、逻辑删除；按 `(recipient_id, is_deleted, created_at DESC, id DESC)` 分页，按 `(recipient_id, is_deleted, is_read)` 统计未读。
+- `video_danmaku_report`（V17 扩展）：`reviewer_user_id`（审核管理员，可空）、`reviewed_at`（审核时间，可空）、`review_note`（审核备注 ≤500，可空）；`status` 取值由 `PENDING/ACCEPTED/REJECTED` 调整为 `PENDING/APPROVED/REJECTED`；新增 `idx_danmaku_report_reason(reason)` 支撑原因筛选。
 
 统一约定：
 
@@ -209,6 +218,7 @@
 | 409 | `40902` | 昵称已被占用 |
 | 409 | `40903` | 资料版本冲突（并发修改） |
 | 409 | `40904` | 重复举报弹幕 |
+| 409 | `40905` | 举报已完成审核（重复审核 / 并发审核失败） |
 | 413 | `41301` | 头像超过 5 MB |
 | 415 | `41501` | 头像格式不支持 |
 | 429 | `42901` | 弹幕发送过于频繁 |
@@ -230,7 +240,9 @@
 | `BCRYPT_STRENGTH` | 默认 `10`，范围 4–31 |
 | CORS | 允许 `http://localhost:5173`，`Authorization` 头已放行 |
 | 公开接口 | 登录、注册、视频 GET（含搜索/筛选）、分类 GET、播放量 POST、评论 GET、点赞/收藏状态 GET、个人主页 GET、用户投稿 GET、OpenAPI |
-| 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE、收藏 POST/DELETE、我的收藏 GET、视频上传 init/complete/cancel、观看历史、我的关注/粉丝、我的投稿、视频 PUT/DELETE |
+| 受保护接口 | 当前用户、评论 POST/DELETE、点赞 POST/DELETE、收藏 POST/DELETE、我的收藏 GET、视频上传 init/complete/cancel、观看历史、我的关注/粉丝、我的投稿、视频 PUT/DELETE、站内通知全部接口 |
+| 管理员接口 | `/api/admin/**` 由 `hasRole("ADMIN")` 保护；未登录 401 / `40101`，已登录非管理员 403 / `40301` |
+| 角色来源 | JWT 只保存 `userId`；`JwtAuthenticationFilter` 每次请求按 `app_user.role` 授予 `ROLE_USER`，`ADMIN` 额外授予 `ROLE_ADMIN`，角色变更即时生效 |
 | Token 存储 | `localStorage`，存在 XSS 窃取风险；已约束不使用 `dangerouslySetInnerHTML` |
 
 ---
@@ -240,7 +252,7 @@
 - 后端分层：`controller` / `service` / `mapper` / `entity` / `dto` / `vo` / `common` / `config` / `security`。
 - 前端：`pages` / `components` / `contexts` / `lib` / `api/generated`。
 - OpenAPI：`/v3/api-docs`、`/swagger-ui.html`，声明 `bearerAuth`。
-- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite`、`category`、`upload`、`danmaku`、`history`、`space`、`follow`、`submission` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
+- Orval：`npm run api:generate` 从运行中的后端生成 `auth`、`user`、`video`、`comment`、`profile`、`like`、`favorite`、`category`、`upload`、`danmaku`、`history`、`space`、`follow`、`submission`、`notification`、`admin-danmaku-report` 请求函数、类型与 Query/Mutation Hooks；`src/api/generated/` 禁止手改。
 - Axios：统一实例，请求自动携带 Bearer Token，响应统一解包 `data`。
 
 ---
@@ -270,7 +282,7 @@ npm run api:generate
 
 说明：
 
-- Flyway 启动时自动执行 V1–V13。
+- Flyway 启动时自动执行 V1–V17（当前最新为 V17，下一个可用版本 V18）。
 - 接口验证使用 `http/backend-api.http`（IDEA HTTP Client），包含视频、账号、评论请求。
 - 数据库可用 IDEA Database 面板 `bilibili@localhost` 查看。
 
@@ -280,13 +292,14 @@ npm run api:generate
 
 | 范围 | 命令 | 当前结果 |
 |---|---|---|
-| 后端单元测试 | `mvn test`（后端目录） | 305 个用例通过 |
-| 前端单元测试 | `npm run test`（前端目录） | 185 个用例通过 |
-| 前端构建 | `npm run build` | 通过 |
-| 浏览器联调 | 投稿上传、处理状态轮询、转码后详情播放；首页分类、搜索、点赞/收藏、评论、资料；播放器播放/倍速/进度恢复/快捷键/移动端布局；处理中/处理失败页面（Mock 接口验证）；F-13 弹幕显示、开关、透明度持久化、发送与本人删除 | 已通过（F-13 部分人工验收待补） |
+| 后端单元测试 | `mvn test`（后端目录） | `Tests run: 358, Failures: 0, Errors: 0`，BUILD SUCCESS（2026-11-29 本次文档同步实测；首次调用因 PowerShell 参数解析把 `-Dfile.encoding=UTF-8` 拆开，Maven 报 Unknown lifecycle phase，未执行测试；正式运行的 PowerShell 退出码 1 来自 stderr 管道，已用 surefire 报告复核 358 用例、0 失败） |
+| 前端单元测试 | `npm run test`（前端目录） | 26 个测试文件、202 个用例通过（本次实测） |
+| 前端构建 | `npm run build` | 通过；仍有单 chunk 842 kB 的 `>500 kB` 提示（本次实测） |
+| 前端 Lint | `npm run lint` | 0 error、12 warning（本次实测，warning 为既有 `set-state-in-effect` 等规则提示） |
+| 浏览器联调 | 投稿上传、处理状态轮询、转码后详情播放；首页分类、搜索、点赞/收藏、评论、资料；播放器播放/倍速/进度恢复/快捷键/移动端布局；处理中/处理失败页面（Mock 接口验证）；F-13 弹幕显示、开关、透明度持久化、发送与本人删除 | 已通过（F-13 部分人工验收待补；F-17/F-18 浏览器验收本次未执行，见对应章节） |
 
-后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传、处理成功/失败/中断恢复/产物清理、未完成视频不可见、观看历史新增/更新幂等/分页排序/用户隔离/删除与清空/非法进度、个人主页匿名访问/投稿归属/分页、关注/取关/自关注/粉丝列表方向/统计与状态、上传任务清理调度、我的投稿列表/编辑/删除/所有权/媒体清理失败降级。
-前端测试覆盖：格式化、Token/登录态、401 判定、回跳、表单校验、昵称、上传与重试、收藏、搜索、视频文件与投稿表单校验、播放器动作/进度记忆/快捷键/状态解析/播放量幂等、弹幕数据转换与设置持久化、观看历史同步节流/乱序保护/恢复优先级/失败降级/列表缓存更新、关注状态乐观更新与分页参数、投稿状态映射与列表缓存更新。
+后端测试覆盖：视频分页/详情/播放量、搜索与分类、MinIO、账号/JWT、评论、资料、点赞、收藏、上传、处理成功/失败/中断恢复/产物清理、未完成视频不可见、观看历史新增/更新幂等/分页排序/用户隔离/删除与清空/非法进度、个人主页匿名访问/投稿归属/分页、关注/取关/自关注/粉丝列表方向/统计与状态、上传任务清理调度、我的投稿列表/编辑/删除/所有权/媒体清理失败降级；F-17 通知创建字段落库/自我通知跳过/分页映射/未读统计/单条已读越权与不存在/全部已读/事务提交后创建与回滚不创建/失败不传播，以及点赞、评论、回复、关注的触发与去重；F-18 管理员列表/详情/审核、请求校验、已审核与条件更新冲突、成立删除弹幕/驳回保留弹幕、真实 SecurityFilterChain 下匿名 401 与普通用户 403、审核人取自 JWT、注册默认 USER。
+前端测试覆盖：格式化、Token/登录态、401 判定、回跳、表单校验、昵称、上传与重试、收藏、搜索、视频文件与投稿表单校验、播放器动作/进度记忆/快捷键/状态解析/播放量幂等、弹幕数据转换与设置持久化、观看历史同步节流/乱序保护/恢复优先级/失败降级/列表缓存更新、关注状态乐观更新与分页参数、投稿状态映射与列表缓存更新、通知跳转/动作文案/未读徽标/已读状态纯函数、管理员角色识别/举报状态与分页参数/审核请求组装。
 
 ---
 
@@ -505,7 +518,7 @@ npm run api:generate
 - 内容 trim 后 1–100 个 Unicode 码点，禁止换行、控制字符与纯空白；复用 `SensitiveWordChecker`。
 - 发送频率：同一用户最小间隔 1 秒，5 分钟最多 20 条；同用户同视频 30 秒内重复内容拒绝。
 - 举报原因 1–100 字符，补充说明最多 500 字符；重复举报返回 `40904`。
-- 管理员审核仍为 P1：当前没有管理员角色与后台，未提供审核/删除违规弹幕界面。
+- 举报审核已由 F-18 补齐（`app_user.role`、`/api/admin/danmaku-reports/**` 与审核页，见 §24）；普通用户举报提交仍只有接口，无前端入口。
 
 ### 19.3 前端
 
@@ -522,7 +535,7 @@ npm run api:generate
 
 - 已通过真实后端接口验证：弹幕按时间渲染、滚动/顶部/底部类型、颜色、暂停/继续、开关、透明度调节与持久化、登录发送、本人删除。
 - 已通过单元测试覆盖：时间窗口参数、内容/颜色/类型/字号校验、敏感词、频率限制、重复内容、作者删除、重复举报、数据转换、设置持久化。
-- 尚未由开发者完成浏览器点击验收：进度条拖动后的 seek 重置、0.5x/2x 倍速、全屏内弹幕、390px 移动端布局、举报 UI（当前仅接口）。这些列入人工验收表。
+- 尚未由开发者完成浏览器点击验收：进度条拖动后的 seek 重置、0.5x/2x 倍速、全屏内弹幕、390px 移动端布局。普通用户举报 UI 仍无入口（`useDanmakuData` 暴露 `reportDanmaku`，但无组件调用）；管理员审核页见 §24。这些列入人工验收表。
 
 ## 20. 观看历史（F-14）
 
@@ -668,25 +681,168 @@ npm run api:generate
 - 删除使用 AlertDialog 二次确认；成功或失败均有反馈。
 - Header 用户菜单与个人资料页新增“我的投稿”入口。
 
-## 23. 已知限制与后续可扩展
+## 23. 站内通知（F-17）
+
+### 23.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/notifications?page=1&size=20` | Bearer JWT | 当前用户通知分页，`page≥1`、`size` 1–50（默认 20），按 `created_at DESC, id DESC` |
+| GET | `/api/notifications/unread-count` | Bearer JWT | 返回 `{ "unreadCount": number }` |
+| PUT | `/api/notifications/{notificationId}/read` | Bearer JWT | 单条标记已读，仅接收者可操作 |
+| PUT | `/api/notifications/read-all` | Bearer JWT | 当前用户全部未读标记已读 |
+
+`POST /api/videos/{videoId}/comments` 请求体新增可选 `parentId`（正整数）用于回复评论；`CommentVO` 新增 `parentId`、`parentNickname`。`UserVO` 新增 `role`（`USER`/`ADMIN`）。
+
+### 23.2 规则
+
+- 通知类型 `NotificationType`：`VIDEO_LIKE`、`VIDEO_COMMENT`、`COMMENT_REPLY`、`USER_FOLLOW`；关联对象类型 `NotificationTargetType`：`VIDEO`、`COMMENT`、`USER`。
+- 点赞：仅首次有效点赞、视频作者非空且非本人时通知视频作者；重复点赞与取消点赞不产生通知。
+- 顶层评论：通知视频作者；评论自己的视频不通知；回复评论只通知被回复评论作者，回复自己的评论不通知，不再额外通知视频作者。
+- 父评论不存在或与当前视频不一致：400 / `40001`。
+- 关注：仅首次有效关注通知被关注用户；重复关注不通知；关注自己由 F-15 既有规则拦截。
+- 取消点赞/取消关注不撤回历史通知；关联视频、评论、用户被删除后通知保留，由前端展示“关联内容已删除”或自然落入 404。
+- 所有读写只用 JWT 当前用户 ID；操作他人通知 403 / `40301`，通知不存在 404 / `40401`。
+- 通知列表不返回接收者 ID、逻辑删除等内部字段；发送者已注销时 `senderNickname` 为空，前端兜底“已注销用户”。
+
+### 23.3 事务与可靠性
+
+- 事件类 `NotificationCreateEvent` 由点赞、评论、关注业务在各自事务内发布。
+- `NotificationPublisher.publishAfterCommit`：事务同步激活时注册 `TransactionSynchronization.afterCommit`，提交后调用 `NotificationService.createNotification`；无事务时立即创建；回滚不执行回调。
+- 通知创建异常被捕获并记录 `ERROR` 日志，不向点赞/评论/关注主流程传播；`createNotification` 在接收者与触发者相同时直接返回。
+
+### 23.4 关键文件
+
+| 层 | 文件 |
+|---|---|
+| 枚举 | `common/NotificationType.java`、`common/NotificationTargetType.java` |
+| 事件 | `event/NotificationCreateEvent.java`、`event/NotificationPublisher.java` |
+| 接口 | `controller/NotificationController.java` |
+| 服务 | `service/NotificationService.java`、`service/impl/NotificationServiceImpl.java` |
+| 数据 | `entity/UserNotification.java`、`mapper/UserNotificationMapper.java`、`resources/mapper/UserNotificationMapper.xml` |
+| DTO/VO | `dto/NotificationPageQuery.java`、`dto/NotificationRow.java`、`vo/NotificationVO.java`、`vo/UnreadCountVO.java` |
+| 触发点 | `service/impl/VideoLikeServiceImpl.java`、`service/impl/CommentServiceImpl.java`、`service/impl/UserFollowServiceImpl.java` |
+| 迁移 | `db/migration/V16__create_user_notification_and_comment_reply.sql` |
+| 前端 | `components/layout/NotificationBell.tsx`、`pages/NotificationsPage.tsx`、`lib/notification-state.ts`、`components/video/CommentSection.tsx`、`layouts/RootLayout.tsx`、`router/index.tsx` |
+
+### 23.5 前端
+
+- Header 登录后显示通知铃铛；未读 0 不显示徽标，超过 99 显示 `99+`；未读数 60 秒轮询（`staleTime` 30 秒）。
+- `/notifications`：分页、未读高亮、单条已读、全部已读、空态/加载/错误重试与移动端适配；未登录跳转登录并回跳。
+- 未读数 Query Key 附带当前用户 ID，切换账号不复用缓存；已读操作先乐观更新列表与徽标，失败失效缓存并提示。
+- 跳转规则：`VIDEO` → `/video/{targetId}`；`COMMENT` → `/video/{videoId}?commentId={targetId}` 并滚动定位、高亮；`USER` → `/space/{targetId}`。
+- 评论区新增“回复”入口与“回复 @昵称”展示；发表回复携带 `parentId`。
+- 通知接口的 401 已加入前端登录态清理白名单（`lib/auth-state.ts`）。
+
+### 23.6 与原设计的差异
+
+- 原 PRD 只要求“评论回复通知被回复者”，实现与该设计一致；额外实现的是评论列表父评论昵称回填与通知定位参数消费。
+- 原 PRD 未定义通知的已读时间字段，实现以 `is_read` + `updated_at` 表达，未新增 `read_at`。
+- 前端评论定位仅在目标评论位于当前分页时滚动定位；目标不在当前页时页面提示可能已删除或位于其他分页（未做跨页跳转）。
+
+### 23.7 已知限制
+
+- 轮询实现，无 WebSocket/SSE，未读最多延迟 60 秒。
+- 无通知删除、分类筛选、免打扰与消息偏好设置。
+- 评论回复为平铺列表展示，不做楼栋分页；父评论昵称为实时查询，父评论删除后回退“已注销用户”。
+- 关联对象删除后不级联清理历史通知。
+- 本次文档同步未做 F-17 浏览器人工验收（铃铛、分页、定位高亮的点击验证待开发 Agent 提供）。
+
+### 23.8 测试证据
+
+- 后端：`NotificationServiceImplTest`（10）、`NotificationControllerTest`（6）、`NotificationPublisherTest`（4），并扩展 `CommentServiceImplTest`、`VideoLikeServiceImplTest`、`UserFollowServiceImplTest` 覆盖触发与去重；本次 `mvn test` 全量 358 用例通过。
+- 前端：`notification-state.test.ts`（10 用例）、`auth-state.test.ts` 中通知 401 清理用例；本次 `npm run test` 202 用例通过。
+
+## 24. 弹幕举报审核（F-18）
+
+### 24.1 接口
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/danmaku-reports?page=&size=&status=&reason=&keyword=` | ROLE_ADMIN | 举报分页；`status` 仅 `PENDING/APPROVED/REJECTED`，`reason`/`keyword` ≤100，按 `created_at DESC, id DESC` |
+| GET | `/api/admin/danmaku-reports/{id}` | ROLE_ADMIN | 举报详情；不存在 404 / `40401` |
+| PUT | `/api/admin/danmaku-reports/{id}/review` | ROLE_ADMIN | 审核举报，body `{ "result": "APPROVED" \| "REJECTED", "note": "≤500 字，可选" }` |
+
+`AdminDanmakuReportVO` 字段：`id`、`danmakuId`、`reporterUserId`、`reporterNickname`、`reporterAvatarUrl`、`danmakuContent`、`danmakuAuthorId`、`danmakuDeleted`、`videoId`、`videoTitle`、`videoCoverUrl`、`reason`、`description`、`status`、`createdAt`、`reviewerUserId`、`reviewerNickname`、`reviewedAt`、`reviewNote`。
+
+### 24.2 角色与鉴权
+
+- `app_user.role`（V17）：`USER`/`ADMIN`，默认 `USER`；注册接口 `AuthServiceImpl.register` 固定写入 `USER`，不接受角色参数。
+- `JwtAuthenticationFilter` 每次请求按 JWT 中的 `userId` 从数据库读用户：一律授予 `ROLE_USER`，`role = ADMIN` 额外授予 `ROLE_ADMIN`。角色变更即时生效，旧 Token 不保留已撤销的管理员权限。
+- `SecurityConfig` 对 `/api/admin/**` 使用 `hasRole("ADMIN")`；未登录由 `RestAuthenticationEntryPoint` 返回 401 / `40101`，已登录非管理员由 `RestAccessDeniedHandler` 返回 403 / `40301`。
+- 审核人 ID 只取自 `Authentication.getName()`，请求体不包含审核人字段。
+- 首个管理员：通过正常注册创建账号，再由运维手动执行非 Flyway 脚本 `backend/src/main/resources/db/admin/grant-admin.sql`（脚本不建号、不含密码、应用不自动执行）。
+
+### 24.3 审核流程与并发
+
+1. 校验 `result` 枚举（`APPROVED`/`REJECTED`）与 `note` ≤500 字符。
+2. 查询举报详情，不存在 404 / `40401`；状态非 `PENDING` 直接 409 / `40905`。
+3. 执行条件更新：`UPDATE ... WHERE id = ? AND status = 'PENDING'`，写入状态、审核人、审核时间、备注；受影响行数为 0 视为并发已处理，返回 409 / `40905`。
+4. `APPROVED` 时在同一事务内复用 `VideoDanmakuMapper.deleteById` 逻辑删除弹幕；弹幕已删除时操作幂等。`REJECTED` 不删除弹幕。
+5. 返回刷新后的举报详情；历史举报记录不删除，同一条弹幕可保留多条举报各自审核。
+6. 并发控制采用带状态条件的原子 UPDATE，未引入版本字段或分布式锁。
+
+### 24.4 关键文件
+
+| 层 | 文件 |
+|---|---|
+| 角色/状态 | `common/UserRole.java`、`common/DanmakuReportStatus.java`、`common/ErrorCode.java`（新增 `40905`） |
+| 安全 | `config/SecurityConfig.java`、`security/JwtAuthenticationFilter.java`、`security/RestAccessDeniedHandler.java` |
+| 接口 | `controller/AdminDanmakuReportController.java` |
+| 服务 | `service/AdminDanmakuReportService.java`、`service/impl/AdminDanmakuReportServiceImpl.java` |
+| 数据 | `entity/VideoDanmakuReport.java`、`mapper/VideoDanmakuReportMapper.java`、`resources/mapper/VideoDanmakuReportMapper.xml` |
+| DTO/VO | `dto/DanmakuReportQuery.java`、`dto/AdminDanmakuReportRow.java`、`dto/ReviewDanmakuReportRequest.java`、`vo/AdminDanmakuReportVO.java` |
+| 迁移/脚本 | `db/migration/V17__add_danmaku_report_moderation.sql`、`db/admin/grant-admin.sql` |
+| 前端 | `pages/admin/AdminDanmakuReportsPage.tsx`、`pages/admin/AdminDanmakuReportDetailPage.tsx`、`components/admin/AdminRouteGuard.tsx`、`lib/admin-report-state.ts`、`layouts/RootLayout.tsx`、`router/index.tsx` |
+
+### 24.5 查询与前端
+
+- 列表 SQL 一次 `LEFT JOIN` 弹幕、视频、举报人与审核人，避免 N+1；关键词对弹幕内容、视频标题、举报人昵称做转义后的 `LIKE ... ESCAPE '/'` 匹配；分页在数据库执行（`LIMIT/OFFSET`，`size` 上限 50）。
+- 路由 `/admin/danmaku-reports` 与 `/admin/danmaku-reports/:id` 由 `AdminRouteGuard` 保护：未登录跳登录，非 `ADMIN` 展示“无权访问”；Header“举报审核”入口仅管理员可见。
+- 列表支持状态筛选、关键词搜索、URL 状态同步、分页、加载/空态/错误重试；桌面表格 + 移动卡片。
+- 详情展示举报人、弹幕、视频、原因与审核信息；`PENDING` 时可填写 ≤500 字备注并提交“举报成立/驳回”，使用 `AlertDialog` 二次确认；审核成功刷新列表与详情缓存。
+
+### 24.6 与原设计的差异
+
+- F-13 PRD/阶段七原设计将“管理员审核”列为 P1 且状态枚举写作 `PENDING/ACCEPTED/REJECTED`；F-18 落地为 `PENDING/APPROVED/REJECTED`。
+- 原设计假设“需要新增角色体系”，实现选择在 `app_user` 增加单列 `role`（最小 RBAC），未引入独立角色表或权限表。
+- 举报原因仍为用户自由填写，未提供固定原因字典；“按原因筛选”为精确匹配 `reason`，依赖新增索引。
+
+### 24.7 已知限制与待核实
+
+- 未实现完整运营后台（用户管理、弹幕全局检索、举报统计）。
+- 普通用户举报提交仍无前端入口：`POST /api/danmaku/{id}/report` 与 `useDanmakuData.reportDanmaku` 已存在，但无组件调用，管理员只能处理经接口产生的举报。
+- 管理员授予/撤销仍需运维执行 SQL，无可视化后台与审计表。
+- `V17` 仅修改 `status` 列注释（默认值仍为 `PENDING`），未转换历史数据；当前无审核接口写入过 `ACCEPTED`，生产库是否存在手工写入的 `ACCEPTED` 记录待核实。
+- 关键词模糊搜索在大数据量下需评估索引或全文检索。
+- 本次文档同步未做 F-18 浏览器人工验收（管理员入口、列表筛选、审核弹窗的点击验证待开发 Agent 提供）。
+
+### 24.8 测试证据
+
+- 后端：`AdminDanmakuReportServiceImplTest`（8）、`AdminDanmakuReportControllerTest`（6）、`AdminDanmakuReportSecurityTest`（5，真实装配 `SecurityConfig` + JWT 过滤器验证匿名 401、普通用户 403、管理员列表、管理员审核、使用 JWT 用户 ID）；`JwtAuthenticationFilterTest` 扩展角色解析用例，`AuthServiceImplTest` 覆盖注册默认 `USER`。
+- 前端：`admin-report-state.test.ts`（6 用例）覆盖角色识别、状态解析、查询参数与审核请求组装。
+- 本次 `mvn test` 全量 358 用例、`npm run test` 202 用例通过，`npm run build` 通过，`npm run lint` 0 error。
+
+## 25. 已知限制与后续可扩展
+
 
 已明确不做：
 
 - 刷新 Token、多设备会话、服务端强制登出、Token 黑名单。
 - 邮箱/手机号注册、验证码、找回密码、修改密码。
-- 第三方登录、OAuth2、RBAC、后台管理。
+- 第三方登录、OAuth2、完整 RBAC 权限体系（当前仅 `USER`/`ADMIN` 最小角色）、完整运营后台。
 - 头像历史、多套头像、头像 CDN、头像内容审核。
 - 资料页扩展字段编辑（简介已有字段但无编辑入口、性别、生日等）。
 - 登录失败次数限制与风控。
-- 评论楼中楼、@ 提及、评论点赞、图片/富文本、评论敏感词与审核。
+- 评论楼中楼（多级嵌套与楼栋分页）、@ 提及、评论点赞、图片/富文本、评论敏感词与审核。
 - 视频切片、HLS/DASH、多清晰度、推荐算法。
-- 弹幕点赞/搜索/图片/语音、实时多人推送、弹幕屏蔽词、管理员审核后台。
-- 点赞/收藏用户列表、通知、防刷与风控、收藏夹分组。
+- 弹幕点赞/搜索/图片/语音、实时多人推送、弹幕屏蔽词、除举报审核外的运营后台能力（举报审核见 F-18）。
+- 点赞/收藏用户列表、防刷与风控、收藏夹分组。
 - 全文检索、拼音搜索、搜索热词与搜索历史。
 - 投稿封面自定义/替换、断点续传、上传内容审核、原始视频对象自动清理、手动重试接口。
 - 投稿处理失败后的自动重试入口、重新上传、批量删除、投稿审核与后台管理。
 - 删除媒体对象失败后的自动重试任务（当前仅记录日志并保留软删除记录中的对象 Key）。
 - 观看历史批量选择删除、历史搜索、观看统计图表、推荐算法、多设备实时同步、未登录历史迁移、复杂观看时长统计。
-- 关注通知、互关标记、关注推荐、粉丝分组、拉黑与隐私设置、关注/粉丝管理后台；个人简介暂无编辑入口。
+- 互关标记、关注推荐、粉丝分组、拉黑与隐私设置、关注/粉丝管理后台；个人简介暂无编辑入口。
 
-后续候选功能（未实现）：弹幕举报处理后台、弹幕审核、HLS/多清晰度、封面编辑、收藏夹分组、全文检索。
+后续候选功能（未实现）：HLS/多清晰度、封面编辑、收藏夹分组、全文检索、通知实时推送与免打扰设置、完整运营后台（用户管理/弹幕全局检索）。

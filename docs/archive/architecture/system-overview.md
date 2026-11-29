@@ -1,6 +1,6 @@
 # 系统架构总览
 
-> 依据：当前实际代码（后端 `backend/`、前端 `frontend/`）、V1–V14 迁移、`docker-compose.yml`、构建配置。
+> 依据：当前实际代码（后端 `backend/`、前端 `frontend/`）、V1–V17 迁移、`docker-compose.yml`、构建配置。
 > 本文档描述**当前真实架构**；历史设计与演进见 [phases/](./phases/) 各阶段文档，决策依据见 [decisions/](./decisions/)。
 > 配套：[数据库设计](./database-design.md)、[API 目录](./api-catalog.md)、[总索引](./README.md)。
 
@@ -44,7 +44,7 @@ flowchart TB
 |---|---|---|---|
 | 后端框架 | Spring Boot | 4.2.0（Java 17） | Web/Security/Validation/Scheduling |
 | ORM | MyBatis-Plus（spring-boot4-starter + jsqlparser） | pom 属性 | CRUD/分页/逻辑删除 |
-| 迁移 | Flyway + flyway-mysql | starter | V1–V14 |
+| 迁移 | Flyway + flyway-mysql | starter | V1–V17 |
 | 数据库 | MySQL | 8.4（docker-compose） | 业务数据 |
 | 认证 | jjwt（api/impl/jackson） | pom 属性 | HS256 JWT |
 | 对象存储 | MinIO SDK + okhttp 4.12.0 | pom | 媒体读写/预签名 |
@@ -83,6 +83,9 @@ flowchart TB
 | 弹幕 | F-13 | DanmakuController | DanmakuLayer/Controls/Composer |
 | 观看历史 | F-14 | WatchHistoryController | HistoryPage/useWatchHistorySync |
 | 主页/关注 | F-15 | UserSpaceController/UserFollowController | SpacePage/UserRelationsPage |
+| 投稿管理 | F-16 | SubmissionController / VideoManagementService | MySubmissionsPage |
+| 站内通知 | F-17 | NotificationController + event/ | NotificationBell/NotificationsPage |
+| 弹幕举报审核 | F-18 | AdminDanmakuReportController | AdminRouteGuard/AdminDanmakuReportsPage/AdminDanmakuReportDetailPage |
 
 ## 4. 前端模块关系
 
@@ -135,7 +138,7 @@ flowchart TD
 
 ## 6. 数据库整体结构
 
-11 张业务表，无外键，逻辑删除，关系表 upsert 幂等范式。以 `video` 与 `app_user` 为双核心，互动/弹幕/历史/关注围绕二者展开。完整字段、索引、迁移历史与一致性约束见 **[数据库设计文档](./database-design.md)**。
+12 张业务表，无外键，逻辑删除，关系表 upsert 幂等范式。以 `video` 与 `app_user` 为双核心，互动/弹幕/历史/关注/通知围绕二者展开。完整字段、索引、迁移历史与一致性约束见 **[数据库设计文档](./database-design.md)**。
 
 ## 7. 媒体上传、存储与转码架构
 
@@ -185,6 +188,8 @@ sequenceDiagram
 
 无状态 STATELESS、CSRF 关闭；JWT 24h 无 refresh；前端 localStorage 存 token，401 白名单清理登录态。详见[阶段二](./phases/phase-02-account-profile.md)与 [ADR-003](./decisions/ADR-003-stateless-jwt-auth.md)。
 
+F-18 起 JWT 仍只保存 `userId`，但过滤器每次请求从 `app_user.role` 重建权限：一律授予 `ROLE_USER`，`ADMIN` 额外授予 `ROLE_ADMIN`；`/api/admin/**` 要求 `ROLE_ADMIN`。因此角色变更即时生效，不受 24h Token 有效期影响（见 §18）。
+
 ## 9. API 通信规范
 
 - 响应 `{code,message,data}`，`code=0` 成功；业务异常经 `GlobalExceptionHandler` 映射 HTTP+码。
@@ -203,6 +208,8 @@ sequenceDiagram
 
 REST 30s 窗口分段加载 + danmu.js 浏览器渲染（无 WebSocket）。后端 `VideoDanmakuServiceImpl` 校验/频控/窗口查询；前端 `useDanmakuData`（当前+预取窗口、5min 缓存）→ `danmaku-convert` → `danmaku-renderer`（danmu.js 适配）→ `DanmakuLayer`（VideoPlayer children）。设置 localStorage 持久化。详见[阶段七](./phases/phase-07-danmaku.md)、[ADR-007](./decisions/ADR-007-danmujs-rest-danmaku.md)。
 
+举报审核（F-18）复用 `video_danmaku_report`，新增 `reviewer_user_id/reviewed_at/review_note` 与 `app_user.role`；管理员通过 `/api/admin/danmaku-reports/**` 审核，成立时在同一事务内按既有规范逻辑删除弹幕。详见§18 与[阶段七 §5.3](./phases/phase-07-danmaku.md)。
+
 ## 12. 观看历史架构
 
 双轨：登录用户服务端 `video_watch_history`（upsert，12s 节流+flush）；匿名沿用 F-12 本地进度记忆。续播决策 `resolveResumePlan`：登录→服务端优先，失败降级本地，无记录从 0。历史页登录门槛。详见[阶段八](./phases/phase-08-watch-history.md)、[ADR-009](./decisions/ADR-009-watch-history-dual-track.md)。
@@ -216,7 +223,7 @@ REST 30s 窗口分段加载 + danmu.js 浏览器渲染（无 WebSocket）。后�
 ```text
 bilibili/
 ├── backend/src/main/java/com/example/backend/
-│   ├── controller/   # REST 入口（13 个 Controller）
+│   ├── controller/   # REST 入口（16 个 Controller）
 │   ├── service/impl/ # 业务逻辑（事务边界）
 │   ├── mapper/       # MyBatis-Plus 接口
 │   ├── entity/       # 表映射（生成）
@@ -248,14 +255,14 @@ bilibili/
 
 ## 16. 当前系统的关键架构约束
 
-1. 已应用 Flyway 迁移（V1–V14）不可改；结构变更走 V15+。
+1. 已定稿的 Flyway 迁移（V1–V17）不可改；结构变更走 V18+。
 2. `frontend/src/api/generated/` 禁手改，只能 Orval 重生成（需后端运行）。
 3. 新表/新列必须先迁移再 CodeGenerator，业务代码手写，生成器跳过已存在文件。
 4. 全库无外键，一致性靠业务层；逻辑删除全局自动过滤。
-5. 公开端点必须 SecurityConfig 显式 matcher；`GET /api/videos/**` 通配公开。
+5. 公开端点必须 SecurityConfig 显式 matcher；`GET /api/videos/**` 通配公开；`/api/admin/**` 统一要求 `ROLE_ADMIN`。
 6. COMPLETED 门槛贯穿播放/搜索/播放量/投稿/弹幕。
 7. 媒体直连 MinIO，后端不转发媒体流。
-8. 不引入 Redis/MQ/WebSocket/ES（roadmap 约束，当前架构前提）。
+8. 不引入 Redis/MQ/WebSocket/ES（roadmap 约束，当前架构前提）；通知用轮询。
 9. 分页 size≤50；ID 字符串化；统一响应契约。
 10. shadcn 组件 CLI 安装，禁手写已有组件。
 
@@ -272,12 +279,43 @@ bilibili/
 | 中 | up_name 冗余，改昵称不回写，搜索匹配冗余列 | completeUpload + searchVideos |
 | 中 | 播放量无服务端去重（可刷量） | incrementPlayCount（PRD 已接受） |
 | 中 | 实时 COUNT + 深分页，大 V/大数据量性能 | UserFollow/VideoLike/Favorite |
-| 中 | 无管理员角色，举报无处理闭环 | app_user 无 role |
+| 中 | 管理员授权依赖手工执行 SQL，无审计与可视化授权 | `db/admin/grant-admin.sql`、`app_user.role`（§18） |
+| 中 | 通知采用 60s 轮询，未读最多延迟 60s；无删除/分类/免打扰 | NotificationBell/NotificationsPage（§18） |
+| 中 | 弹幕举报审核无审计日志、无完整运营后台；普通用户举报无前端入口 | AdminDanmakuReportService、`useDanmakuData` |
 | 中 | 单机 FFmpeg/调度，无分布式扩展 | Worker/Scheduler |
 | 低 | LIKE 搜索全表扫描；recommend 排序占位 | searchVideos |
-| 低 | bio 无编辑入口；投稿管理缺失 | F-15 遗留 |
+| 低 | bio 无编辑入口（投稿管理已由 F-16 补齐） | F-15 遗留 |
+| 待核实 | `video_danmaku_report.status` 历史 `ACCEPTED` 值未被 V17 转换，代码无写入点但生产库未知 | V12/V17 |
 | 低 | 文档漂移（AGENTS.md/implemented-features 多处滞后） | [阶段四](./phases/phase-04-engineering.md) §7 |
 | 低 | 前端单 chunk >500KB；无 CI；无集成/E2E 测试 | roadmap |
 | 潜在 | nickname_normalized NFKC 扩长超 VARCHAR(20)；staleTimeout=timeout 边界竞态；多标签页进度覆盖 | 各阶段 §8 |
 
 **架构限制与债务的完整分析以各阶段文档 §8 为准；本表仅为入口汇总。**
+
+## 18. 站内通知与管理员审核架构（F-17 / F-18）
+
+### 18.1 通知
+
+```mermaid
+flowchart LR
+    A[点赞/评论/关注业务事务] -->|publishAfterCommit| B[NotificationPublisher]
+    B -->|afterCommit| C[NotificationService.createNotification]
+    C --> D[(user_notification)]
+    E[NotificationBell 60s 轮询] --> F[GET unread-count]
+    G[NotificationsPage] --> H[GET /api/notifications]
+```
+
+- 四类通知：`VIDEO_LIKE`（首次点赞、作者非空且非本人）、`VIDEO_COMMENT`（顶层评论、非自己视频）、`COMMENT_REPLY`（只通知被回复评论作者）、`USER_FOLLOW`（首次关注）。
+- 事件在业务事务内发布，`TransactionSynchronization.afterCommit` 提交后才落库；回滚不创建，创建异常只记 `ERROR` 日志，不影响主流程。
+- 列表与未读数只用 JWT 当前用户 ID 过滤；`UserNotificationMapper.xml` 以 `LEFT JOIN app_user` 取发送者昵称，已注销时前端兜底"已注销用户"。
+- 评论回复复用 `video_comment.parent_comment_id`；列表仍为平铺分页，父评论昵称按主键批量回填。通知只存业务 ID 与视频 ID，不存跳转 URL。
+
+### 18.2 最小 RBAC 与举报审核
+
+- `app_user.role`（`USER`/`ADMIN`）是唯一权限来源，注册固定写 `USER`；首个管理员靠运维执行 `db/admin/grant-admin.sql`，脚本不建号、不含密码、应用不自动执行。
+- `JwtAuthenticationFilter` 每次请求读库授予 `ROLE_USER` / 附加 `ROLE_ADMIN`；`SecurityConfig` 用 `hasRole("ADMIN")` 保护 `/api/admin/**`，401 由 `RestAuthenticationEntryPoint`、403 由 `RestAccessDeniedHandler` 输出统一 JSON。
+- 审核使用带 `status='PENDING'` 条件的原子 UPDATE：并发只有一个事务成功，另一个受影响行数为 0 返回 `40905`；`APPROVED` 在同一事务内逻辑删除弹幕，`REJECTED` 保留。
+- 列表 SQL 一次 `LEFT JOIN` 弹幕/视频/举报人/审核人；`reason` 精确匹配、`keyword` 转义后 LIKE 弹幕内容/视频标题/举报人昵称。
+- 前端 `AdminRouteGuard` 只按服务端 `user.role` 隐藏入口和阻止误入，最终权限以后端为准。
+
+**未做**：实时推送（WebSocket/SSE）、通知删除/分类/免打扰、完整运营后台（用户管理、弹幕全局检索、举报统计与审计）、普通用户举报提交 UI。详见[阶段十](./phases/phase-10-notification.md)、[阶段七 §5.3](./phases/phase-07-danmaku.md)。

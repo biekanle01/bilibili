@@ -1,5 +1,7 @@
 # F-18 弹幕举报审核实现说明
 
+> 状态说明：本文件是 F-18 开发期实现说明，内容已整合进 [implemented-features.md](../../implemented-features.md) §24、[阶段七 §4.4/§4.5/§5.3](../architecture/phases/phase-07-danmaku.md) 与 [API 目录 §15](../architecture/api-catalog.md)。原文件保留作历史记录，后续以共享文档为准。
+
 ## 1. 范围
 
 在已有弹幕举报（F-13）基础上补充管理员审核能力，不重复实现弹幕发送、展示与举报提交。
@@ -120,6 +122,13 @@
 - 通过后弹幕逻辑删除；驳回后不删除
 - 注册用户默认角色为 USER
 
+本次文档同步实测（`master`，2026-11-29）：
+
+- 后端全量 `mvn test`：358 用例、0 失败、0 错误，BUILD SUCCESS。其中 `AdminDanmakuReportServiceImplTest` 8、`AdminDanmakuReportControllerTest` 6、`AdminDanmakuReportSecurityTest` 5、`JwtAuthenticationFilterTest` 5。
+- 前端全量 `npm run test`：202 用例通过（`admin-report-state.test.ts` 6）。
+- `npm run build` 通过（单 chunk 842 kB 仍有 `>500 kB` 提示）；`npm run lint` 0 error / 12 warning。
+- 未执行：管理员页面、403 页面、审核弹窗的浏览器点击验收。
+
 前端：
 
 - `admin-report-state` 纯逻辑测试（角色识别、分页/状态解析、查询参数、审核请求）
@@ -130,11 +139,15 @@
 ## 8. 已知问题与未完成事项
 
 - 未实现完整运营后台（用户管理、弹幕全局检索等）。
-- 举报原因由用户自由填写，暂未提供固定原因字典与原因下拉筛选。
+- **普通用户举报提交仍无前端入口**：举报接口 `POST /api/danmaku/{id}/report` 与 `useDanmakuData.reportDanmaku` 已存在，但没有任何组件调用；管理员审核页只能处理通过接口或其他客户端产生的举报。
+- 举报原因由用户自由填写，暂未提供固定原因字典与原因下拉筛选（后端支持 `reason` 精确筛选，前端未暴露该筛选）。
 - 列表关键词为 `LIKE` 模糊搜索，大数据量时需评估索引或全文检索。
-- 管理员账号的日常授予/撤销目前需运维执行 SQL，未提供可视化后台。
+- 管理员账号的日常授予/撤销目前需运维执行 SQL，未提供可视化后台，也无授权审计日志。
+- 举报审核无操作审计、无统计看板；同一弹幕的多条举报需逐条处理。
 
-## 9. `docs/implemented-features.md` 建议追加内容
+## 9. `docs/implemented-features.md` 建议追加内容（已整合，保留作历史记录）
+
+> 下列建议已在 [implemented-features.md](../../implemented-features.md) §1.1 与 §24 落地，此处仅保留原始合并建议，避免并行分支丢失信息。
 
 功能总览表新增一行：
 

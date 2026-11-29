@@ -1,0 +1,271 @@
+# 哔哩哔哩数据库设计
+
+本文档依据 `backend/src/main/resources/db/migration/` 下的 Flyway 迁移文件与当前实体/Mapper 整理。**表结构以迁移脚本为准**；如迁移与后续实体出现差异，以迁移为准并在文档中注明。
+
+- 数据库：MySQL 8.4（`docker-compose.yml`）
+- 数据库名：`bilibili`
+- 迁移目录：`backend/src/main/resources/db/migration/`
+- 当前最新迁移：`V17`
+- 下一次可用版本：`V18`
+
+## 1. 全局约定
+
+| 约定 | 说明 |
+|---|---|
+| 引擎/字符集 | InnoDB，`utf8mb4` / `utf8mb4_unicode_ci`；`app_user.username_normalized` 使用 `utf8mb4_bin` |
+| 主键 | `BIGINT AUTO_INCREMENT`；API 层序列化为字符串 |
+| 外键 | **全库无物理外键**，一致性由业务层保证 |
+| 逻辑删除 | `is_deleted TINYINT`，0 正常 / 1 删除；MyBatis-Plus 全局自动过滤 |
+| 时间 | `DATETIME`，时区按 `Asia/Shanghai`；多数表有 `created_at`，部分有 `updated_at` |
+| 关系表幂等 | 唯一键 + `INSERT ... ON DUPLICATE KEY UPDATE`（复活）+ 逻辑删除取消 |
+| 枚举 | 以 `VARCHAR` 保存 Java 枚举名，校验由服务端负责 |
+| 索引命名 | `uk_*` 唯一索引，`idx_*` 普通索引 |
+
+## 2. 表清单
+
+| 表 | 用途 | 引入迁移 |
+|---|---|---|
+| `video` | 视频元数据、播放量、分类、处理状态 | `V1`（`V3`/`V9`/`V11`/`V14`/`V15` 扩展） |
+| `app_user` | 用户账号、资料、角色 | `V4`（`V6`/`V14`/`V17` 扩展） |
+| `video_comment` | 视频评论与回复关系 | `V5`（`V16` 扩展 `parent_comment_id`） |
+| `video_like` | 视频点赞关系 | `V7` |
+| `video_favorite` | 视频收藏关系 | `V8` |
+| `video_category` | 视频分类字典 | `V9` |
+| `video_upload_task` | 预签名上传任务 | `V10` |
+| `video_danmaku` | 弹幕 | `V12` |
+| `video_danmaku_report` | 弹幕举报与审核信息 | `V12`（`V17` 扩展审核字段） |
+| `video_watch_history` | 观看历史与进度 | `V13` |
+| `user_follow` | 用户关注关系 | `V14` |
+| `user_notification` | 站内通知 | `V16` |
+
+另有 Flyway 自管表 `flyway_schema_history`，不属于业务表。
+
+## 3. ER 关系
+
+```mermaid
+erDiagram
+    app_user ||--o{ video : "user_id 投稿归属(可空)"
+    app_user ||--o{ video_comment : "user_id"
+    app_user ||--o{ video_like : "user_id"
+    app_user ||--o{ video_favorite : "user_id"
+    app_user ||--o{ video_danmaku : "user_id"
+    app_user ||--o{ video_watch_history : "user_id"
+    app_user ||--o{ user_follow : "follower_id"
+    app_user ||--o{ user_follow : "following_id"
+    app_user ||--o{ video_upload_task : "user_id"
+    app_user ||--o{ user_notification : "recipient_id"
+    app_user ||--o{ user_notification : "sender_id"
+    app_user ||--o{ video_danmaku_report : "reporter_user_id / reviewer_user_id"
+    video ||--o{ video_comment : "video_id"
+    video ||--o{ video_like : "video_id"
+    video ||--o{ video_favorite : "video_id"
+    video ||--o{ video_danmaku : "video_id"
+    video ||--o{ video_watch_history : "video_id"
+    video |o--o{ user_notification : "video_id(可空)"
+    video_category ||--o{ video : "category_id(可空)"
+    video_upload_task |o--o| video : "video_id 发布结果"
+    video_comment ||--o{ video_comment : "parent_comment_id 自引用"
+    video_danmaku ||--o{ video_danmaku_report : "danmaku_id"
+```
+
+以上为逻辑关系，数据库中没有物理外键。
+
+## 4. 核心表结构
+
+### 4.1 `video`
+
+| 字段 | 类型 | 约束/默认 | 含义 |
+|---|---|---|---|
+| `id` | BIGINT | PK | 视频 ID |
+| `user_id` | BIGINT | NULL | 投稿用户 ID；种子数据可空 |
+| `title` | VARCHAR(120) | NOT NULL | 标题 |
+| `cover_url` | VARCHAR(500) | NOT NULL | 封面 URL；上传初期占位，处理后为 MinIO 地址 |
+| `video_url` | VARCHAR(500) | NOT NULL | 播放 MP4 URL |
+| `source_object_key` | VARCHAR(255) | NULL | 原始上传对象 Key |
+| `duration_sec` | INT | NOT NULL | 时长（秒） |
+| `play_count` | BIGINT | NOT NULL DEFAULT 0 | 播放量，原子自增 |
+| `up_name` | VARCHAR(60) | NOT NULL | UP 主展示名（发布时复制昵称，冗余） |
+| `category_id` | BIGINT | NULL | 分类 ID |
+| `description` | TEXT | NULL | 视频简介 |
+| `processing_status` | VARCHAR(20) | NOT NULL DEFAULT 'COMPLETED' | `PENDING`/`PROCESSING`/`COMPLETED`/`FAILED` |
+| `processing_error` | VARCHAR(1000) | NULL | 最近失败原因 |
+| `processing_attempts` | INT | NOT NULL DEFAULT 0 | 处理尝试次数 |
+| `processing_started_at` | DATETIME | NULL | 最近处理开始时间 |
+| `processing_completed_at` | DATETIME | NULL | 处理完成时间 |
+| `width` / `height` | INT | NULL | 分辨率 |
+| `codec` | VARCHAR(50) | NULL | 编码格式 |
+| `file_size` | BIGINT | NULL | 标准播放文件大小 |
+| `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 创建时间 |
+| `is_deleted` | TINYINT | NOT NULL DEFAULT 0 | 逻辑删除 |
+
+索引：
+
+- `idx_video_list(is_deleted, created_at DESC, id DESC)`
+- `idx_video_category_list(category_id, is_deleted, created_at DESC, id DESC)`
+- `idx_video_play_sort(is_deleted, play_count DESC, id DESC)`
+- `idx_video_processing(processing_status, processing_attempts, id)`
+- `idx_video_user_published(user_id, is_deleted, processing_status, created_at DESC, id DESC)`
+- `idx_video_user_manage(user_id, is_deleted, created_at DESC, id DESC)`
+
+### 4.2 `app_user`
+
+| 字段 | 类型 | 约束/默认 | 含义 |
+|---|---|---|---|
+| `id` | BIGINT | PK | 用户 ID |
+| `username` | VARCHAR(20) | NOT NULL | 登录名，保留原始大小写用于展示 |
+| `username_normalized` | VARCHAR(20) utf8mb4_bin | NOT NULL，UNIQUE `uk_user_username_normalized` | trim + 小写，唯一性依据 |
+| `password_hash` | VARCHAR(100) | NOT NULL | BCrypt 哈希 |
+| `nickname` | VARCHAR(20) | NOT NULL | 昵称 |
+| `nickname_normalized` | VARCHAR(20) | NOT NULL，UNIQUE `uk_user_nickname_normalized` | NFKC + 小写 + 空白折叠；`V6` 回填用 LOWER(TRIM) |
+| `avatar_url` | VARCHAR(500) | NULL | 头像地址 |
+| `bio` | VARCHAR(200) | NULL | 个人简介；当前无编辑入口 |
+| `role` | VARCHAR(20) | NOT NULL DEFAULT 'USER' | `USER` / `ADMIN` |
+| `version` | INT | NOT NULL DEFAULT 0 | 资料乐观锁 |
+| `created_at` / `updated_at` | DATETIME | NOT NULL | 时间 |
+| `is_deleted` | TINYINT | NOT NULL DEFAULT 0 | 逻辑删除 |
+
+### 4.3 `video_comment`
+
+`id`、`video_id`、`user_id`、`parent_comment_id`（`V16`，可空，顶层评论为 NULL）、`content VARCHAR(500)`、`created_at`、`is_deleted`。
+
+索引：`idx_comment_video_list(video_id, is_deleted, created_at DESC, id DESC)`。无唯一键，允许重复评论；`parent_comment_id` 无单独索引。
+
+### 4.4 `video_like`
+
+`id`、`video_id`、`user_id`、`created_at`、`is_deleted`（0 已点赞 / 1 已取消）。
+
+- UNIQUE `uk_like_video_user(video_id, user_id)`
+- INDEX `idx_like_video_count(video_id, is_deleted)`
+
+### 4.5 `video_favorite`
+
+`id`、`user_id`、`video_id`、`created_at`（再次收藏刷新）、`is_deleted`。
+
+- UNIQUE `uk_favorite_user_video(user_id, video_id)`
+- INDEX `idx_favorite_user_list(user_id, is_deleted, created_at DESC, id DESC)`
+- INDEX `idx_favorite_video_count(video_id, is_deleted)`
+
+> `video_like` 唯一键视频在前，`video_favorite` 用户在前，列序差异由主要查询方向决定。
+
+### 4.6 `video_category`
+
+`id`、`name VARCHAR(50)`（UNIQUE `uk_category_name`）、`sort_order INT DEFAULT 0`、`created_at`、`updated_at`、`is_deleted`。
+
+索引：`idx_category_sort(is_deleted, sort_order, id)`。种子数据：动画、影视、汽车、生活、科技。
+
+### 4.7 `video_upload_task`
+
+`id`、`upload_id VARCHAR(64)`（UNIQUE）、`user_id`、`object_key VARCHAR(255)`（UNIQUE）、`original_filename`、`content_type`、`declared_size`、`status VARCHAR(20)`（`PENDING`/`COMPLETED`/`CANCELLED`/`EXPIRED`）、`video_id`（可空）、`expires_at`、`created_at`、`updated_at`。
+
+索引：
+
+- `uk_upload_task_upload_id(upload_id)`
+- `uk_upload_task_object_key(object_key)`
+- `idx_upload_task_user(user_id, status)`
+- `idx_upload_task_cleanup(status, expires_at)`
+
+该表不保存标题、简介、分类，发布时由 `complete` 请求提交。
+
+### 4.8 `video_danmaku`
+
+`id`、`video_id`、`user_id`、`content VARCHAR(100)`、`time_offset_ms BIGINT`、`type VARCHAR(20)`（`SCROLL`/`TOP`/`BOTTOM`）、`color VARCHAR(7)`（默认 `#FFFFFF`）、`font_size VARCHAR(10)`（`SMALL`/`MEDIUM`/`LARGE`）、`status VARCHAR(20)`（`NORMAL`/`REJECTED`）、`created_at`、`is_deleted`。
+
+索引：
+
+- `idx_danmaku_video_time(video_id, status, is_deleted, time_offset_ms, id)`
+- `idx_danmaku_user_created(user_id, created_at)`
+
+### 4.9 `video_danmaku_report`
+
+`id`、`danmaku_id`、`reporter_user_id`、`reason VARCHAR(100)`、`description VARCHAR(500)`、`status VARCHAR(20)`（`PENDING`/`APPROVED`/`REJECTED`）、`created_at`、`reviewer_user_id`（`V17`，可空）、`reviewed_at`（`V17`，可空）、`review_note`（`V17`，可空）。
+
+索引：
+
+- UNIQUE `uk_danmaku_report_user(danmaku_id, reporter_user_id)`
+- `idx_danmaku_report_status(status, created_at, id)`
+- `idx_danmaku_report_danmaku(danmaku_id, status)`
+- `idx_danmaku_report_reason(reason)`
+
+该表没有 `is_deleted`，举报记录不删除；同一条弹幕可保留多条举报并分别审核。
+
+> 历史差异：`V12` 的 `status` 注释为 `PENDING/ACCEPTED/REJECTED`，`V17` 修改为 `PENDING/APPROVED/REJECTED`，但未做数据转换。当前代码不写入 `ACCEPTED`；生产库是否存在历史 `ACCEPTED` 记录**待核实**。
+
+### 4.10 `video_watch_history`
+
+`id`、`user_id`、`video_id`、`progress_seconds INT DEFAULT 0`、`duration_seconds INT DEFAULT 0`、`last_watched_at`、`created_at`、`updated_at`、`is_deleted`。
+
+- UNIQUE `uk_watch_history_user_video(user_id, video_id)`
+- INDEX `idx_watch_history_user_last(user_id, is_deleted, last_watched_at DESC, id DESC)`
+
+### 4.11 `user_follow`
+
+`id`、`follower_id`（发起关注者）、`following_id`（被关注者）、`created_at`、`updated_at`、`is_deleted`（0 关注中 / 1 已取消）。
+
+- UNIQUE `uk_user_follow_pair(follower_id, following_id)`
+- INDEX `idx_user_follow_following(follower_id, is_deleted, created_at DESC, id DESC)`（我的关注）
+- INDEX `idx_user_follow_followers(following_id, is_deleted, created_at DESC, id DESC)`（我的粉丝）
+- CHECK `chk_user_follow_not_self(follower_id <> following_id)`
+
+### 4.12 `user_notification`
+
+`id`、`recipient_id`、`sender_id`、`type VARCHAR(30)`（`VIDEO_LIKE`/`VIDEO_COMMENT`/`COMMENT_REPLY`/`USER_FOLLOW`）、`target_type VARCHAR(20)`（`VIDEO`/`COMMENT`/`USER`）、`target_id`、`video_id`（可空，评论回复定位视频）、`content VARCHAR(500)`（可空）、`is_read TINYINT DEFAULT 0`、`created_at`、`updated_at`、`is_deleted`。
+
+索引：
+
+- `idx_notification_recipient_list(recipient_id, is_deleted, created_at DESC, id DESC)`
+- `idx_notification_recipient_unread(recipient_id, is_deleted, is_read)`
+
+当前没有通知删除 API，`is_deleted` 为后续扩展预留。
+
+## 5. Flyway 迁移历史
+
+| 版本 | 文件 | 内容 |
+|---|---|---|
+| `V1` | `create_video_table` | `video` 表与列表索引 |
+| `V2` | `insert_video_data` | 12 条种子视频 |
+| `V3` | `migrate_media_to_minio` | 种子媒体 URL 改写为 MinIO 公开地址 |
+| `V4` | `create_user_table` | `app_user` 表、`username_normalized` 唯一索引 |
+| `V5` | `create_video_comment_table` | `video_comment` 表 |
+| `V6` | `add_user_profile_fields` | `nickname_normalized` 唯一索引、`version`、重名兜底 |
+| `V7` | `create_video_like_table` | `video_like` 表 |
+| `V8` | `create_video_favorite_table` | `video_favorite` 表 |
+| `V9` | `create_video_category_and_video_category_id` | `video_category` 表、`video.category_id`、排序索引与初始分类 |
+| `V10` | `create_video_upload_task_table` | `video_upload_task` 表 |
+| `V11` | `add_video_processing_fields` | 视频处理状态、元信息、原始对象 Key、处理索引 |
+| `V12` | `create_video_danmaku_tables` | `video_danmaku`、`video_danmaku_report` |
+| `V13` | `create_video_watch_history_table` | `video_watch_history` |
+| `V14` | `add_video_owner_and_user_follow` | `video.user_id`、归属回填、`app_user.bio`、`user_follow` |
+| `V15` | `add_video_management_index` | 我的投稿管理索引 |
+| `V16` | `create_user_notification_and_comment_reply` | `user_notification`、`video_comment.parent_comment_id` |
+| `V17` | `add_danmaku_report_moderation` | `app_user.role`、举报审核字段、`APPROVED` 注释、原因索引 |
+
+约束：
+
+- 已应用迁移不可修改；结构变更只能追加 `V18+`。
+- 含数据回填的迁移（`V6`/`V9`/`V11`/`V14`）重放依赖当时数据状态。
+- 不要为了文档整理新增迁移。
+
+## 6. 无外键下的一致性保证
+
+| 关系 | 保证手段 | 残留风险 |
+|---|---|---|
+| 互动 → 视频 | 写前校验视频存在且可见，否则 404 | 视频逻辑删除后互动记录保留，查询侧过滤 |
+| 互动 → 用户 | JWT 过滤器查 `app_user` | 注销用户的历史互动保留 |
+| `video.user_id` → 用户 | 发布时写当前用户；`V14` 按上传任务回填 | 种子视频 `user_id` 为 NULL |
+| `video.category_id` → 分类 | 发布/编辑时校验分类存在 | 分类删除无级联 |
+| 评论回复 | 创建时校验父评论存在且属于同一视频 | 父评论删除后回复保留 |
+| 通知 → 用户/视频 | 触发方写 ID；查询 `LEFT JOIN app_user` | 关联对象删除后通知保留 |
+| 举报审核 | 条件更新 `WHERE status='PENDING'`，同事务删除弹幕 | 历史举报不删除、不级联 |
+| 角色 | 注册固定 `USER`；运维执行 `grant-admin.sql`；每次请求读库 | 无角色变更审计 |
+| 唯一性 | 各 `uk_*` 唯一索引 | — |
+| 计数 | `play_count` 原子自增；点赞/收藏/关注实时 COUNT | 不同计数策略并存 |
+
+## 7. 变更兼容性
+
+1. **加列不改列**：修改 VARCHAR 长度/类型需评估历史数据与唯一索引，尤其 `nickname_normalized`。
+2. 关系表增加属性优先新增列或附属表，不破坏 `uk_*` 与 upsert 范式。
+3. 引入冗余计数字段需要迁移回填、事务同步与并发测试。
+4. 多码率/多版本视频需要 `video` 子表，播放器、处理、搜索、投稿全链路回归。
+5. 深分页可平滑改为键集分页，现有列表索引已包含 `(created_at DESC, id DESC)`。
+6. 角色扩展为多角色/权限表需新增关联表，不能直接改变 `app_user.role` 语义；`/api/admin/**` matcher 需同步调整。
+7. 弹幕、观看历史、通知是未来数据增长较快的表，扩展前评估清理与归档策略。

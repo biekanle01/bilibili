@@ -15,7 +15,7 @@
 | 当前状态 | 均已实现 |
 | 关联 Git Commit | `2cf24f9`（登录注册，同时删除 CLAUDE.md/.claude 工作流文件、新增账号 PRD）；`6615bd7`（个人资料，57 文件 +3923 行） |
 | 关联数据库迁移 | `V4__create_user_table.sql`（F-03）；`V6__add_user_profile_fields.sql`（F-06）；`app_user.bio` 实际由 V14（F-15）追加 |
-| 关联技术文档 | 账号 PRD：`git show f7db646^:docs/prd-user-account.md`（v2.1）；现行记录：[implemented-features.md](../../implemented-features.md) §4、§12 |
+| 关联技术文档 | 账号 PRD：`git show f7db646^:docs/prd-user-account.md`（v2.1）；现行记录：[implemented-features.md](../../../implemented-features.md) §4、§12 |
 
 ## 2. 阶段目标与业务背景
 

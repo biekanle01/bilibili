@@ -14,7 +14,7 @@
 | 当前状态 | 已实现（后续阶段在其上持续叠加，核心链路未变） |
 | 关联 Git Commit | `afd40cd`（11-28 22:50，feat: 完成 B 站 MVP 视频浏览播放与 MinIO 媒体存储接入，85 文件 +12929 行，含 F-01/F-02/工程基建）；`3ff79cb`（11-28 22:55，docs: 将 PRD、验收文档与 HTTP 验收入口纳入版本管理） |
 | 关联数据库迁移 | `V1__create_video_table.sql`、`V2__insert_video_data.sql`、`V3__migrate_media_to_minio.sql` |
-| 关联技术文档 | 原始 PRD：`git show f7db646^:docs/prd-mvp-video-browse-play.md`（v1.0）；MinIO PRD：`git show f7db646^:docs/prd-minio-media-storage.md`（v1.0）；验收文档：`git show f7db646^:docs/acceptance-mvp-video-browse-play.md`；现行记录：[implemented-features.md](../../implemented-features.md) §3、§7 |
+| 关联技术文档 | 原始 PRD：`git show f7db646^:docs/prd-mvp-video-browse-play.md`（v1.0）；MinIO PRD：`git show f7db646^:docs/prd-minio-media-storage.md`（v1.0）；验收文档：`git show f7db646^:docs/acceptance-mvp-video-browse-play.md`；现行记录：[implemented-features.md](../../../implemented-features.md) §3、§7 |
 
 > 原始 PRD 已在 `f7db646`（11-29 01:05，"docs: 添加已实现功能清单文档"）中从工作区删除，但完整保留在 Git 历史中，用上述 `git show` 命令可随时取回。
 

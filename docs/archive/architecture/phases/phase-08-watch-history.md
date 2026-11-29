@@ -14,7 +14,7 @@
 | 当前状态 | 已实现 |
 | 关联 Git Commit | `cbe4979`（36 文件 +2665）；`70e3879`（merge） |
 | 关联数据库迁移 | `V13__create_video_watch_history_table.sql` |
-| 关联技术文档 | [implemented-features.md](../../implemented-features.md) §20 |
+| 关联技术文档 | [implemented-features.md](../../../implemented-features.md) §20 |
 
 ## 2. 阶段目标与业务背景
 

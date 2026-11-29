@@ -1,6 +1,6 @@
 # `docs/implemented-features.md` 的 F-17 更新建议
 
-> 本文件仅提供合并建议，未直接修改共享文件 `docs/implemented-features.md`，避免与 F-18 并行开发冲突。
+> **已整合，保留作历史记录**：F-17 内容已写入 [docs/implemented-features.md](./implemented-features.md) §1.1、§5、§6、§23。本文件不再代表待办事项，仅保留并行开发期的合并建议。
 
 ## 1. 功能总览新增行
 

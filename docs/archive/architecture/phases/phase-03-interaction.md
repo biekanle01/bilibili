@@ -14,7 +14,7 @@
 | 当前状态 | 均已实现 |
 | 关联 Git Commit | `c1cc667`（评论，含评论 PRD）；`6e228e2`（点赞，**新增 AGENTS.md**）；`74ff7dd`（refactor: 逻辑删除字段 Boolean→Integer + CodeGenerator 适配）；`7dd099a`（收藏） |
 | 关联数据库迁移 | `V5__create_video_comment_table.sql`、`V7__create_video_like_table.sql`、`V8__create_video_favorite_table.sql` |
-| 关联技术文档 | 评论 PRD：`git show f7db646^:docs/prd-video-comment.md`（v1.0）；现行记录：[implemented-features.md](../../implemented-features.md) §5、§13、§14 |
+| 关联技术文档 | 评论 PRD：`git show f7db646^:docs/prd-video-comment.md`（v1.0）；现行记录：[implemented-features.md](../../../implemented-features.md) §5、§13、§14 |
 
 ## 2. 阶段目标与业务背景
 

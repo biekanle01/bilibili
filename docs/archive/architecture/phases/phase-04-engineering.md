@@ -15,7 +15,7 @@
 | 当前状态 | 已实现并持续生效 |
 | 关联 Git Commit | `afd40cd`（初始骨架）；`3ff79cb`（文档/HTTP 验收入库）；`2cf24f9`（删除 CLAUDE.md/.claude）；`f7db646`（删除 PRD，建立 implemented-features 单一事实源）；`a67123a`（删除 http 脚本）；`6e228e2`（新增 AGENTS.md）；`74ff7dd`（逻辑删除 Integer 化 + 生成器适配）；`8cea42a`（合并后文档修正）；`2e676a5`（统一端口 5173/8080） |
 | 关联数据库迁移 | 全部 V1–V14 的命名与约束规范由本阶段定义 |
-| 关联技术文档 | [implemented-features.md](../../implemented-features.md) §8–§11；`AGENTS.md`（仓库根）；`git show 2cf24f9^:CLAUDE.md` |
+| 关联技术文档 | [implemented-features.md](../../../implemented-features.md) §8–§11；`AGENTS.md`（仓库根）；`git show 2cf24f9^:CLAUDE.md` |
 
 ## 2. 阶段目标与业务背景
 

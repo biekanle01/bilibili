@@ -15,7 +15,7 @@
 | 当前状态 | 均已实现 |
 | 关联 Git Commit | `cf96825`（72 文件 +3885 行；新增 SearchPage.tsx、UploadPage.tsx、V9、V10、VideoCategoryController、VideoUploadController 等） |
 | 关联数据库迁移 | `V9__create_video_category_and_video_category_id.sql`、`V10__create_video_upload_task_table.sql` |
-| 关联技术文档 | [implemented-features.md](../../implemented-features.md) §15、§16 |
+| 关联技术文档 | [implemented-features.md](../../../implemented-features.md) §15、§16 |
 
 ## 2. 阶段目标与业务背景
 

@@ -1,6 +1,6 @@
 # F-18 管理员权限与弹幕举报审核架构补充
 
-> 本文为独立补充文档，未修改共享的 `api-catalog.md`、`database-design.md`，避免与并行开发冲突。
+> 状态说明：本文是 F-18 开发期的独立补充文档，**内容已整合**进 [系统架构总览 §18](./system-overview.md)、[阶段七 §4.4/§4.5/§5.3](./phases/phase-07-danmaku.md)、[数据库设计 §2.2/§2.9](./database-design.md) 与 [API 目录 §12/§15](./api-catalog.md)。原文件保留作历史记录，后续以共享文档为准。
 
 ## 管理员鉴权链路
 

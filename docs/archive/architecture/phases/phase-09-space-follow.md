@@ -15,7 +15,7 @@
 | 当前状态 | **已实现** |
 | 关联 Git Commit | `2f858e8`（feat: 实现 UP 主个人主页与关注系统）；`f86e7fe`（merge） |
 | 关联数据库迁移 | `V14__add_video_owner_and_user_follow.sql` |
-| 关联技术文档 | [implemented-features.md](../../implemented-features.md) §21；[roadmap.md](../../roadmap.md)（F-15 节点，283/177 测试记录） |
+| 关联技术文档 | [implemented-features.md](../../../implemented-features.md) §21；[roadmap.md](../../roadmap.md)（F-15 节点，283/177 测试记录） |
 
 ## 2. 阶段目标与业务背景
 
