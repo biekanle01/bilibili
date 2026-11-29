@@ -1,0 +1,8 @@
+# 仅用于本地开发：通过 --spring.profiles.active=local 或 IDEA Active profiles=local 启用。
+# 生产环境不得使用 local profile，必须通过 JWT_SECRET 环境变量注入真实密钥。
+app:
+  jwt:
+    secret: ${JWT_SECRET:local-dev-only-secret-0123456789abcdef}
+  auth:
+    cookie:
+      secure: false
