@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AlertCircle, RotateCcw } from 'lucide-react'
 import { useGetUserProfile } from '@/api/generated/profile/profile'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -80,9 +80,14 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto w-full max-w-[1100px] space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">个人资料</h1>
-        <p className="mt-1 text-sm text-muted-foreground">查看并管理你的头像与昵称。</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">个人资料</h1>
+          <p className="mt-1 text-sm text-muted-foreground">查看并管理你的头像与昵称。</p>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/submissions">我的投稿</Link>
+        </Button>
       </div>
 
       <div className="grid gap-6 md:grid-cols-[280px_minmax(0,1fr)] md:items-start xl:gap-8">

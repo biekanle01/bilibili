@@ -8,6 +8,7 @@ export * from './history/history';
 export * from './like/like';
 export * from './profile/profile';
 export * from './space/space';
+export * from './submission/submission';
 export * from './upload/upload';
 export * from './user/user';
 export * from './video/video';
